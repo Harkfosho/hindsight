@@ -1,0 +1,22 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+local.properties
+
+# Xcode / SwiftPM
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+apple/.build/
+apple/Frameworks/
+
+# IDEs
+.idea/
+.fleet/
+.vscode/
+*.iml
+
+# macOS
+.DS_Store
