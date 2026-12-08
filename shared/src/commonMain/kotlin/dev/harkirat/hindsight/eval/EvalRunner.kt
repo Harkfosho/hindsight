@@ -9,6 +9,7 @@ import dev.harkirat.hindsight.model.AnswerModel
 import dev.harkirat.hindsight.notes.InMemoryNoteStore
 import dev.harkirat.hindsight.notes.NoteLibrary
 import dev.harkirat.hindsight.retrieval.EmbeddingProvider
+import dev.harkirat.hindsight.retrieval.FusionWeights
 import dev.harkirat.hindsight.retrieval.RetrievalMode
 import kotlin.math.roundToLong
 import kotlin.time.TimeSource
@@ -19,6 +20,10 @@ fun interface EvalProgress {
 
 data class RetrievalScores(
     val mode: RetrievalMode,
+    /** Fusion weights used for HYBRID rows; null for single-ranker modes. */
+    val weights: FusionWeights?,
+    /** True for the extra hybrid rows of the fusion-weight sweep (not what the app ships). */
+    val isSweep: Boolean,
     val recallAt1: Double,
     val recallAt3: Double,
     val recallAt5: Double,
@@ -90,7 +95,12 @@ class EvalRunner(
         library.import(dataset.notes.map { it.toNote() })
 
         val answerable = dataset.questions.filter { it.answerable }
-        val retrieval = RetrievalMode.entries.map { mode -> scoreRetrieval(library, answerable, mode) }
+        val retrieval = RetrievalMode.entries.map { mode ->
+            scoreRetrieval(library, answerable, mode, FusionWeights.DEFAULT, isSweep = false)
+        } + SEMANTIC_WEIGHT_SWEEP
+            .map { FusionWeights(lexical = 1.0, semantic = it) }
+            .filter { it != FusionWeights.DEFAULT }
+            .map { scoreRetrieval(library, answerable, RetrievalMode.HYBRID, it, isSweep = true) }
 
         val results = if (model != null) {
             val agent = AskAgent(library, model)
@@ -114,13 +124,19 @@ class EvalRunner(
         )
     }
 
-    private fun scoreRetrieval(library: NoteLibrary, questions: List<EvalQuestion>, mode: RetrievalMode): RetrievalScores {
+    private fun scoreRetrieval(
+        library: NoteLibrary,
+        questions: List<EvalQuestion>,
+        mode: RetrievalMode,
+        weights: FusionWeights,
+        isSweep: Boolean,
+    ): RetrievalScores {
         var r1 = 0.0
         var r3 = 0.0
         var r5 = 0.0
         var mrr = 0.0
         questions.forEach { q ->
-            val ranked = library.searchNotes(q.question, mode, limit = 10).map { it.chunk.noteId }
+            val ranked = library.searchNotes(q.question, mode, limit = 10, weights = weights).map { it.chunk.noteId }
             val relevant = q.relevant.toSet()
             fun recallAt(k: Int): Double = ranked.take(k).count { it in relevant }.toDouble() / relevant.size
             r1 += recallAt(1)
@@ -130,7 +146,8 @@ class EvalRunner(
             if (firstHit >= 0) mrr += 1.0 / (firstHit + 1)
         }
         val n = questions.size.coerceAtLeast(1)
-        return RetrievalScores(mode, r1 / n, r3 / n, r5 / n, mrr / n)
+        val reportedWeights = if (mode == RetrievalMode.HYBRID) weights else null
+        return RetrievalScores(mode, reportedWeights, isSweep, r1 / n, r3 / n, r5 / n, mrr / n)
     }
 
     private suspend fun answer(agent: AskAgent, question: EvalQuestion): QuestionResult {
@@ -170,6 +187,11 @@ class EvalRunner(
             firstTokenMillis = firstToken,
             error = null,
         )
+    }
+
+    companion object {
+        /** Semantic weights (lexical fixed at 1.0) scored as extra hybrid rows in every report. */
+        val SEMANTIC_WEIGHT_SWEEP: List<Double> = listOf(1.0, 0.75, 0.5, 0.25, 0.1)
     }
 
     private fun scoreAnswers(results: List<QuestionResult>): AnswerScores {

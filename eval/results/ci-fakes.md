@@ -10,7 +10,11 @@
 |---|---|---|---|---|
 | lexical | 75% | 93% | 93% | 0.86 |
 | semantic | 66% | 88% | 88% | 0.77 |
-| hybrid | 75% | 95% | 96% | 0.87 |
+| **hybrid** (lexical 1.00, semantic 0.10, shipped) | 71% | 96% | 96% | 0.86 |
+| hybrid sweep (lexical 1.00, semantic 1.00) | 75% | 95% | 96% | 0.87 |
+| hybrid sweep (lexical 1.00, semantic 0.75) | 71% | 95% | 96% | 0.86 |
+| hybrid sweep (lexical 1.00, semantic 0.50) | 71% | 96% | 96% | 0.86 |
+| hybrid sweep (lexical 1.00, semantic 0.25) | 71% | 96% | 96% | 0.86 |
 
 ## Answers (hybrid retrieval)
 
@@ -33,7 +37,7 @@
 |---|---|---|---|---|---|
 | q01 | decision | 100% | n01 | no | Decided: we're taking the smaller place in Normal Heights [2]. |
 | q02 | lookup | 0% | - | yes | I couldn't find that in your notes. |
-| q03 | lookup | 100% | n02, n04 | no | Booked Coastline Movers for October 31 with an 8am arrival window [1]. Follow up in four weeks if the pain comes back [2]. |
+| q03 | lookup | 100% | n04, n02 | no | Follow up in four weeks if the pain comes back [1]. Booked Coastline Movers for October 31 with an 8am arrival window [2]. |
 | q04 | lookup | 50% | n04 | no | The physio said the knee pain is IT band tightness, not a joint problem [1]. |
 | q05 | lookup | 100% | n03, n05 | no | The race is the Bay Trail Half on December 13 [1]. Everyone liked the first half more than the ending, and Priya thought the sister's letters were the best part |
 | q06 | lookup | 100% | n23 | no | I'm turning it down: the offline sync project is the growth I want, and Dana's support matters more right now [2]. |

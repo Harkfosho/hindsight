@@ -17,6 +17,7 @@ import dev.harkirat.hindsight.notes.EmbeddingCodec
 import dev.harkirat.hindsight.notes.InMemoryNoteStore
 import dev.harkirat.hindsight.notes.Note
 import dev.harkirat.hindsight.notes.NoteLibrary
+import dev.harkirat.hindsight.retrieval.FusionWeights
 import dev.harkirat.hindsight.retrieval.HashingEmbedder
 import dev.harkirat.hindsight.retrieval.RetrievalMode
 import dev.harkirat.hindsight.ui.AskController
@@ -180,7 +181,9 @@ class EvalTest {
             ),
         )
         val report = EvalRunner(dataset, HashingEmbedder(), ExtractiveModel()).run(null)
-        assertEquals(3, report.retrieval.size)
+        assertEquals(3, report.retrieval.count { !it.isSweep })
+        val sweepRows = EvalRunner.SEMANTIC_WEIGHT_SWEEP.count { it != FusionWeights.DEFAULT.semantic }
+        assertEquals(sweepRows, report.retrieval.count { it.isSweep })
         assertTrue(report.retrieval.all { it.recallAt1 == 1.0 })
         val answers = report.answers!!
         assertEquals(1.0, answers.factCoverage)
