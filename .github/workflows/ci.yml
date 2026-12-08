@@ -34,14 +34,13 @@ jobs:
 
   apple:
     name: Apple (Swift package + iOS app)
-    runs-on: macos-26
+    # GitHub's Xcode 27 image (macOS 27, Apple silicon); macos-26 only ships Xcode 26.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 27
+      - name: Select Xcode 27.0 (matches the local toolchain)
         run: |
-          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XCODE" ]; then echo "::error::No Xcode 27 on this runner image"; ls -d /Applications/Xcode*; exit 1; fi
-          sudo xcode-select -s "$XCODE"
+          sudo xcode-select -s /Applications/Xcode_27.0.app
           xcodebuild -version
       - uses: actions/setup-java@v4
         with:
