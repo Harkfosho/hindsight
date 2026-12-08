@@ -25,7 +25,7 @@
 | False abstention (answerable) | 61% |
 | Errors | 0 |
 | Latency mean / p95 | 1 ms / 1 ms |
-| Time to first token (mean) | 0 ms |
+| Time to first token (mean) | 1 ms |
 
 ## Per question
 

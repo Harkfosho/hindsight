@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shared:
+    name: Shared Kotlin core (JVM tests + eval with fakes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew :shared:jvmTest --console=plain
+      - name: Evaluation (hashing embedder + extractive baseline)
+        run: ./gradlew :shared:runEval --console=plain
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-reports
+          path: |
+            shared/build/reports/tests/jvmTest
+            eval/results/ci-fakes.md
+
+  apple:
+    name: Apple (Swift package + iOS app)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 27
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then echo "::error::No Xcode 27 on this runner image"; ls -d /Applications/Xcode*; exit 1; fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Shared.xcframework
+        run: scripts/build-shared.sh debug
+      - name: Swift package tests (adapters + Kotlin/Swift bridge, macOS)
+        working-directory: apple
+        run: swift test
+      - name: iOS unit and UI tests
+        working-directory: iosApp
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS-27' in k for x in v if x['name'].startswith('iPhone')))")
+          xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight \
+            -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData \
+            -resultBundlePath ../build/Hindsight.xcresult
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-test-results
+          path: build/Hindsight.xcresult

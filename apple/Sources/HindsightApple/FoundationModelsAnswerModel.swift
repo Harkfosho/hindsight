@@ -41,21 +41,56 @@ public final class FoundationModelsAnswerModel: NSObject, AnswerModel, @unchecke
     }
 
     static func map(_ error: any Error) -> ModelError {
-        guard let error = error as? LanguageModelSession.GenerationError else {
-            return ModelError(kind: .other, message: error.localizedDescription)
+        if #available(iOS 27.0, macOS 27.0, *), let error = error as? LanguageModelError {
+            return map(error)
         }
+        #if os(macOS)
+        // macOS 26 still throws the older error type (deprecated from macOS 27, so no warning here).
+        if let error = error as? LanguageModelSession.GenerationError {
+            return mapLegacy(error)
+        }
+        #endif
+        return ModelError(kind: .other, message: error.localizedDescription)
+    }
+
+    @available(iOS 27.0, macOS 27.0, *)
+    static func map(_ error: LanguageModelError) -> ModelError {
         switch error {
-        case .exceededContextWindowSize:
-            return ModelError(kind: .contextWindowExceeded, message: "The question and notes were too long for the on-device model.")
-        case .guardrailViolation:
-            return ModelError(kind: .guardrailViolation, message: "The on-device model declined to answer this question.")
+        case .contextSizeExceeded:
+            return ModelError(kind: .contextWindowExceeded, message: Message.contextWindow)
+        case .guardrailViolation, .refusal:
+            return ModelError(kind: .guardrailViolation, message: Message.guardrail)
         case .unsupportedLanguageOrLocale:
-            return ModelError(kind: .unsupportedLanguage, message: "The on-device model doesn't support this language yet.")
-        case .rateLimited, .concurrentRequests:
-            return ModelError(kind: .rateLimited, message: "The on-device model is busy. Try again in a moment.")
+            return ModelError(kind: .unsupportedLanguage, message: Message.language)
+        case .rateLimited:
+            return ModelError(kind: .rateLimited, message: Message.busy)
         default:
             return ModelError(kind: .other, message: error.localizedDescription)
         }
+    }
+
+    #if os(macOS)
+    static func mapLegacy(_ error: LanguageModelSession.GenerationError) -> ModelError {
+        switch error {
+        case .exceededContextWindowSize:
+            return ModelError(kind: .contextWindowExceeded, message: Message.contextWindow)
+        case .guardrailViolation, .refusal:
+            return ModelError(kind: .guardrailViolation, message: Message.guardrail)
+        case .unsupportedLanguageOrLocale:
+            return ModelError(kind: .unsupportedLanguage, message: Message.language)
+        case .rateLimited, .concurrentRequests:
+            return ModelError(kind: .rateLimited, message: Message.busy)
+        default:
+            return ModelError(kind: .other, message: error.localizedDescription)
+        }
+    }
+    #endif
+
+    enum Message {
+        static let contextWindow = "The question and notes were too long for the on-device model."
+        static let guardrail = "The on-device model declined to answer this question."
+        static let language = "The on-device model doesn't support this language yet."
+        static let busy = "The on-device model is busy. Try again in a moment."
     }
 }
 
