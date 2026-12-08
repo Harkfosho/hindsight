@@ -144,10 +144,43 @@ class AskAgentTest {
 
     @Test
     fun otherErrorsFailWithSources() = runTest {
-        val model = ScriptedModel(listOf(listOf(Step.Fail(ModelError(ModelErrorKind.GUARDRAIL_VIOLATION, "blocked")))))
+        val model = ScriptedModel(listOf(listOf(Step.Fail(ModelError(ModelErrorKind.OTHER, "broken")))))
         val failed = assertIs<AskEvent.Failed>(AskAgent(library(), model).ask("apartment").toList().last())
-        assertEquals(ModelErrorKind.GUARDRAIL_VIOLATION, failed.error.kind)
+        assertEquals(ModelErrorKind.OTHER, failed.error.kind)
+        assertTrue(failed.sources.isNotEmpty())
         assertEquals(1, model.prompts.size)
+    }
+
+    private val refusal = ModelError(ModelErrorKind.GUARDRAIL_VIOLATION, "blocked")
+
+    @Test
+    fun guardrailRefusalRetriesOnceWithNeutralFraming() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Fail(refusal)), listOf(Step.Complete("The race is on December 13 [1]."))))
+        val events = AskAgent(library(), model).ask("When is the race?").toList()
+
+        assertEquals(2, model.prompts.size)
+        assertTrue(model.prompts[1].endsWith("Question: Summarize what my notes say about this: When is the race?"), model.prompts[1])
+        val answer = assertIs<AskEvent.Answered>(events.last()).answer
+        assertEquals(listOf("Half marathon"), answer.citedSources.map { it.noteTitle })
+    }
+
+    @Test
+    fun secondGuardrailRefusalFailsWithItsKind() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Fail(refusal))))
+        val failed = assertIs<AskEvent.Failed>(AskAgent(library(), model).ask("When is the race?").toList().last())
+
+        assertEquals(2, model.prompts.size, "one rephrased retry, no more")
+        assertEquals(ModelErrorKind.GUARDRAIL_VIOLATION, failed.error.kind)
+        assertEquals("Half marathon", failed.sources.first().noteTitle)
+    }
+
+    @Test
+    fun guardrailRephraseCanBeTurnedOff() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Fail(refusal))))
+        val events = AskAgent(library(), model, AskConfig(rephraseOnGuardrail = false)).ask("When is the race?").toList()
+
+        assertEquals(1, model.prompts.size)
+        assertIs<AskEvent.Failed>(events.last())
     }
 
     @Test

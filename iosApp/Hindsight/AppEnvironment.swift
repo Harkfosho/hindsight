@@ -10,6 +10,8 @@ struct LaunchConfiguration: Equatable {
         case baseline
         /// A model that reports Apple Intelligence as off, to exercise the search-only fallback.
         case unavailable
+        /// A model whose every answer is refused by guardrails, to exercise the refusal message.
+        case guardrail
     }
 
     var inMemory: Bool = false
@@ -18,6 +20,7 @@ struct LaunchConfiguration: Equatable {
 
     static let uiTestingFlag = "-ui-testing"
     static let modelUnavailableFlag = "-model-unavailable"
+    static let modelGuardrailFlag = "-model-guardrail"
     static let emptyFlag = "-empty"
 
     static func from(arguments: [String]) -> LaunchConfiguration {
@@ -25,7 +28,9 @@ struct LaunchConfiguration: Equatable {
         return LaunchConfiguration(
             inMemory: true,
             seedSampleNotes: !arguments.contains(emptyFlag),
-            model: arguments.contains(modelUnavailableFlag) ? .unavailable : .baseline
+            model: arguments.contains(modelUnavailableFlag) ? .unavailable
+                : arguments.contains(modelGuardrailFlag) ? .guardrail
+                : .baseline
         )
     }
 }
@@ -46,7 +51,7 @@ final class AppEnvironment {
             model: Self.model(for: configuration.model),
             clock: SystemClock.shared,
             ids: UuidGenerator.shared,
-            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
+            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true, rephraseOnGuardrail: true)
         )
     }
 
@@ -67,6 +72,28 @@ final class AppEnvironment {
         case .unavailable:
             let off = ModelAvailability(status: .appleIntelligenceNotEnabled, detail: "Turn on Apple Intelligence in Settings to get answers.")
             return ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: off)
+        case .guardrail:
+            return RefusingModel()
         }
+    }
+}
+
+/// UI-testing stand-in for an on-device model whose guardrails refuse every request.
+private final class RefusingModel: NSObject, AnswerModel {
+    var modelName: String { "refusing-ui-test-model" }
+
+    func availability() -> ModelAvailability { ModelAvailability.companion.AVAILABLE }
+
+    func openSession(instructions: String, tools: [any AgentTool]) -> any AnswerSession { Session() }
+
+    private final class Session: NSObject, AnswerSession {
+        func streamResponse(prompt: String, observer: any ResponseObserver) -> any CancellationHandle {
+            observer.onFailure(error: ModelError(kind: .guardrailViolation, message: "Refused by the UI-testing model."))
+            return NoCancellation()
+        }
+    }
+
+    private final class NoCancellation: NSObject, CancellationHandle {
+        func cancel() {}
     }
 }

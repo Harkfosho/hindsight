@@ -13,6 +13,8 @@ import dev.harkirat.hindsight.eval.Grounding
 import dev.harkirat.hindsight.model.AvailabilityStatus
 import dev.harkirat.hindsight.model.ExtractiveModel
 import dev.harkirat.hindsight.model.ModelAvailability
+import dev.harkirat.hindsight.model.ModelError
+import dev.harkirat.hindsight.model.ModelErrorKind
 import dev.harkirat.hindsight.notes.EmbeddingCodec
 import dev.harkirat.hindsight.notes.InMemoryNoteStore
 import dev.harkirat.hindsight.notes.Note
@@ -190,6 +192,21 @@ class EvalTest {
         assertEquals(1.0, answers.citationPrecision)
         assertEquals(1.0, answers.abstentionAccuracy)
         assertEquals(0, answers.errorCount)
+    }
+
+    @Test
+    fun guardrailFailureGetsItsOwnKindAndMessage() {
+        val refused = AskController.reduce(
+            AskState(question = "q", phase = AskPhase.ANSWERING),
+            AskEvent.Failed(ModelError(ModelErrorKind.GUARDRAIL_VIOLATION, "raw adapter text"), emptyList()),
+        )
+        assertEquals(AskPhase.FAILED, refused.phase)
+        assertEquals(ModelErrorKind.GUARDRAIL_VIOLATION, refused.errorKind)
+        assertEquals(AskController.GUARDRAIL_MESSAGE, refused.errorMessage)
+
+        val other = AskController.reduce(AskState(), AskEvent.Failed(ModelError(ModelErrorKind.OTHER, "The model stopped."), emptyList()))
+        assertEquals(ModelErrorKind.OTHER, other.errorKind)
+        assertEquals("The model stopped.", other.errorMessage)
     }
 
     @Test

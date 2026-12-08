@@ -11,7 +11,7 @@ private func makeCore(model: any AnswerModel = ExtractiveModel(tokenDelayMillis:
         model: model,
         clock: SystemClock.shared,
         ids: UuidGenerator.shared,
-        askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
+        askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true, rephraseOnGuardrail: true)
     )
 }
 
@@ -32,6 +32,12 @@ struct LaunchConfigurationTests {
         let config = LaunchConfiguration.from(arguments: ["-ui-testing", "-model-unavailable", "-empty"])
         #expect(config.model == .unavailable)
         #expect(!config.seedSampleNotes)
+    }
+
+    @Test func guardrailVariant() {
+        let config = LaunchConfiguration.from(arguments: ["-ui-testing", "-model-guardrail"])
+        #expect(config.model == .guardrail)
+        #expect(config.seedSampleNotes)
     }
 }
 

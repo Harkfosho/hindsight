@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import os
 import Shared
 
 /// The shared core's `AnswerModel`, implemented with Apple's on-device Foundation Models.
@@ -95,6 +96,7 @@ public final class FoundationModelsAnswerModel: NSObject, AnswerModel, @unchecke
 }
 
 final class FoundationModelsSession: NSObject, AnswerSession, @unchecked Sendable {
+    private static let log = Logger(subsystem: "dev.harkirat.Hindsight", category: "model")
     private let model: SystemLanguageModel
     private let instructions: String
     private let tools: [KotlinTool]
@@ -103,7 +105,15 @@ final class FoundationModelsSession: NSObject, AnswerSession, @unchecked Sendabl
     init(model: SystemLanguageModel, instructions: String, tools: [any AgentTool], temperature: Double) {
         self.model = model
         self.instructions = instructions
-        self.tools = tools.compactMap { try? KotlinTool($0) }
+        self.tools = tools.compactMap { tool in
+            do {
+                return try KotlinTool(tool)
+            } catch {
+                // The model would silently answer without this tool, so make the drop visible.
+                Self.log.error("Dropping tool \(tool.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }
         self.options = GenerationOptions(temperature: temperature)
     }
 

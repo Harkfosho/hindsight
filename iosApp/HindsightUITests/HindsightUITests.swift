@@ -69,6 +69,22 @@ final class HindsightUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["ask.answer"].exists, "no generated answer without the model")
     }
 
+    func testGuardrailRefusalShowsAClearMessageAndTheMatchingNotes() {
+        let app = launch(["-model-guardrail"])
+        app.tabBars.buttons["Ask"].tap()
+
+        let field = app.textFields["ask.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("When is my half marathon?")
+        app.buttons["ask.submit"].tap()
+
+        let refusal = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'declined to answer this one'")).firstMatch
+        XCTAssertTrue(refusal.waitForExistence(timeout: 5), "the refusal is explained, not shown as a generic error")
+        XCTAssertTrue(app.staticTexts["Matching notes"].exists)
+        XCTAssertTrue(app.buttons["ask.source.sample-run"].exists, "the notes that matched stay reachable")
+    }
+
     func testDeleteNoteBySwiping() {
         let app = launch()
         let row = app.staticTexts["Gift ideas"]

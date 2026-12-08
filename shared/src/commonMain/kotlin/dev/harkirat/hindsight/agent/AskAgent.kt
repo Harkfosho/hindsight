@@ -40,6 +40,8 @@ data class AskConfig(
      * gaps such as "espresso" vs a note that only says "grinder".
      */
     val rewriteOnAbstain: Boolean = true,
+    /** When Apple's guardrails refuse a question, try once more with a neutral "summarize" framing. */
+    val rephraseOnGuardrail: Boolean = true,
 )
 
 /**
@@ -75,7 +77,12 @@ class AskAgent(
             return@flow
         }
 
-        val first = answerWithSources(trimmed, sources, tracker, holdAbstention = config.rewriteOnAbstain) { emit(it) }
+        val initial = answerWithSources(trimmed, sources, tracker, holdAbstention = config.rewriteOnAbstain) { emit(it) }
+        val first = if (initial is Outcome.Error && initial.error.kind == ModelErrorKind.GUARDRAIL_VIOLATION && config.rephraseOnGuardrail) {
+            answerWithSources(Prompts.neutralReframe(trimmed), sources, tracker, holdAbstention = config.rewriteOnAbstain) { emit(it) }
+        } else {
+            initial
+        }
         val final = if (first is Outcome.Done && first.answer.abstained && config.rewriteOnAbstain) {
             // Rebuild the kept abstention so its sources and tool calls include the rewrite attempt.
             rewriteAndRetry(trimmed, tracker) { emit(it) } ?: Outcome.Done(tracker.finish(first.answer.text))

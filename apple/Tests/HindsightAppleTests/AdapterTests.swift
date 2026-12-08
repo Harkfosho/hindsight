@@ -55,6 +55,24 @@ struct FoundationModelsAdapterTests {
         #expect(kotlinTool.received == [["query": "move", "source": "2"]])
     }
 
+    /// The agent's real tools must convert: a failed conversion would leave the model without them.
+    @Test func agentToolsConvertToFoundationModelsTools() throws {
+        let core = HindsightCore(
+            store: AppleStores.shared.inMemory(),
+            embedder: NoEmbeddings.shared,
+            model: ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: ModelAvailability.companion.AVAILABLE),
+            clock: SystemClock.shared,
+            ids: UuidGenerator.shared,
+            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true, rephraseOnGuardrail: true)
+        )
+        defer { core.close() }
+        let tracker = CitationTracker()
+        let search = try KotlinTool(SearchNotesTool(library: core.library, tracker: tracker, limit: 3))
+        let read = try KotlinTool(ReadNoteTool(library: core.library, tracker: tracker, maxChars: 1_200))
+        #expect(search.name == "searchNotes")
+        #expect(read.name == "readNote")
+    }
+
     @Test func missingArgumentsAreLeftOut() {
         let decoded = KotlinTool.decode(GeneratedContent(properties: ["query": "garden"]), specs: [("query", false), ("source", true)])
         #expect(decoded == ["query": "garden"])
@@ -92,7 +110,7 @@ struct BridgeTests {
             model: ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: ModelAvailability.companion.AVAILABLE),
             clock: SystemClock.shared,
             ids: UuidGenerator.shared,
-            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
+            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true, rephraseOnGuardrail: true)
         )
         defer { core.close() }
         try await core.addSampleNotes()
@@ -116,7 +134,7 @@ struct BridgeTests {
             model: ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: ModelAvailability.companion.AVAILABLE),
             clock: SystemClock.shared,
             ids: UuidGenerator.shared,
-            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
+            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true, rephraseOnGuardrail: true)
         )
         defer { core.close() }
         try await core.load()

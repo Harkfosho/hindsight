@@ -6,6 +6,8 @@ import dev.harkirat.hindsight.agent.AskEvent
 import dev.harkirat.hindsight.agent.Source
 import dev.harkirat.hindsight.model.AnswerModel
 import dev.harkirat.hindsight.model.ModelAvailability
+import dev.harkirat.hindsight.model.ModelError
+import dev.harkirat.hindsight.model.ModelErrorKind
 import dev.harkirat.hindsight.notes.Note
 import dev.harkirat.hindsight.notes.NoteLibrary
 import kotlinx.coroutines.CoroutineScope
@@ -98,6 +100,8 @@ data class AskState(
     val abstained: Boolean = false,
     val availability: ModelAvailability? = null,
     val errorMessage: String? = null,
+    /** Why the answer failed, so the UI can tell a guardrail refusal from a model error. */
+    val errorKind: ModelErrorKind? = null,
 ) {
     val isBusy: Boolean get() = phase == AskPhase.SEARCHING || phase == AskPhase.ANSWERING
 }
@@ -136,6 +140,15 @@ class AskController(
     }
 
     companion object {
+        const val GUARDRAIL_MESSAGE: String =
+            "Apple's on-device model declined to answer this one. Try rephrasing the question."
+
+        /** User-facing text for a failed answer. */
+        fun message(error: ModelError): String = when (error.kind) {
+            ModelErrorKind.GUARDRAIL_VIOLATION -> GUARDRAIL_MESSAGE
+            else -> error.message
+        }
+
         fun reduce(state: AskState, event: AskEvent): AskState = when (event) {
             AskEvent.Searching -> state.copy(phase = AskPhase.SEARCHING)
             is AskEvent.SourcesFound -> state.copy(sources = event.sources)
@@ -155,7 +168,8 @@ class AskController(
             is AskEvent.Failed -> state.copy(
                 phase = AskPhase.FAILED,
                 sources = event.sources.distinctBy { it.noteId },
-                errorMessage = event.error.message,
+                errorMessage = message(event.error),
+                errorKind = event.error.kind,
             )
         }
     }

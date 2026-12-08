@@ -54,7 +54,10 @@ struct AskView: View {
                 .accessibilityAddTraits(.isHeader)
             SourceList(title: nil, sources: state.sources, path: $path)
         case .failed:
-            Label(state.errorMessage ?? "Something went wrong.", systemImage: "exclamationmark.triangle")
+            Label(
+                state.errorMessage ?? "Something went wrong.",
+                systemImage: state.errorKind == .guardrailViolation ? "hand.raised" : "exclamationmark.triangle"
+            )
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("ask.error")
             if !state.sources.isEmpty {
