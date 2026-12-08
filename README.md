@@ -18,7 +18,8 @@ The answer screenshots show the real on-device model running in the iOS 27 simul
 
 - **Notes and journal entries**: create, edit, filter and delete, stored in SQLite on the device.
 - **Ask**: a question runs hybrid search over your notes (keyword BM25 + on-device sentence embeddings), the top passages go to the on-device model as numbered sources, and the answer streams in with `[n]` citations. Each citation is a link to its note.
-- **The model can search again**: it has two tools, `searchNotes` and `readNote`, for follow-up lookups and for reading a whole note when a passage is cut short.
+- **A second search when it can't find something**: if the model says it couldn't find the answer, the agent asks it for related keywords ("bedtime" → "sleep, screens"), searches again with them and answers once more. The model also has two tools, `searchNotes` and `readNote`, but in the eval Apple's on-device model never called them on its own, so this retry is driven by the agent, not left to the model.
+- **Clear refusals**: if Apple's guardrails decline a question, Ask says so ("try rephrasing") and still lists the matching notes, after one automatic retry with a neutral "summarize" framing.
 - **Checked citations**: every cited number is resolved against the passages the model was actually shown; invented numbers are dropped from the answer (and counted by the eval).
 - **Honest "I don't know"**: if the notes don't contain the answer, the model is told to say so, and the UI shows that no source was cited.
 - **Graceful fallback**: if Apple Intelligence is off, unsupported or still downloading, Ask explains why and shows the matching notes instead of an answer.
@@ -85,7 +86,7 @@ scripts/       build-shared.sh: builds Shared.xcframework and copies it into app
 
 ## Evaluation
 
-The suite in `shared/.../eval/` runs a fixed dataset ([`eval/dataset.json`](eval/dataset.json): 30 fictional journal entries, 34 questions) through the same `NoteLibrary` and `AskAgent` the app uses. Questions cover direct lookups, paraphrases ("espresso recipe" vs a note about a grinder), decisions, multi-note questions, and 6 questions the notes cannot answer.
+The suite in `shared/.../eval/` runs a fixed dataset ([`eval/dataset.json`](eval/dataset.json): 30 fictional journal entries, 37 questions) through the same `NoteLibrary` and `AskAgent` the app uses. Questions cover direct lookups, paraphrases ("espresso recipe" vs a note about a grinder), decisions, multi-note questions, and 6 questions the notes cannot answer. Three paraphrase questions (q35–q37: the note shares no words with the question) were added later as a held-out check: they were written before any of the fixes they test were run.
 
 **Metrics**
 
@@ -98,30 +99,32 @@ The suite in `shared/.../eval/` runs a fixed dataset ([`eval/dataset.json`](eval
 | Invalid citations | Answers citing a source number the model was never shown |
 | Abstention | Says "I couldn't find that" for unanswerable questions, and not for answerable ones |
 
-**Results** (run on 2026-12-07; full per-question tables in [`eval/results/`](eval/results))
+**Results** (run on 2026-12-07, dataset `journal-v2`; full per-question tables, including a fusion-weight sweep, in [`eval/results/`](eval/results))
 
 | | CI fakes | Real on-device models |
 |---|---|---|
 | Embedder | hashing baseline | `NLEmbedding` sentence (512-d) |
 | Answer model | extractive baseline | Apple Foundation Models (on device) |
-| Recall@5 lexical / semantic / **hybrid** | 93% / 88% / **96%** | 93% / 54% / **96%** |
-| Recall@1 hybrid | 75% | 59% |
-| MRR hybrid | 0.87 | 0.77 |
-| Fact coverage | 29% | **93%** |
-| Citation precision / recall | 68% / 32% | **100% / 93%** |
-| Grounded sentences | 100% | 92% |
+| Recall@5 lexical / semantic / **hybrid** | 84% / 82% / **90%** | 84% / 48% / **87%** |
+| Recall@1 hybrid | 65% | 68% |
+| MRR hybrid | 0.78 | 0.79 |
+| Fact coverage | 26% | **88%** |
+| Citation precision / recall | 68% / 29% | **100% / 92%** |
+| Grounded sentences | 100% | 94% |
 | Answers with an invalid citation | 0% | **0%** |
 | Correct abstention (6 unanswerable) | 100% | **100%** |
-| False abstention (answerable) | 61% | 4% (1 of 28) |
+| False abstention (answerable) | 65% | 7% (2 of 31) |
 | Errors | 0 | 1 (a guardrail refusal) |
-| Latency mean / p95 | ~1 ms | 1.15 s / 1.64 s (Apple M5) |
+| Latency mean / p95 | ~1 ms | 1.80 s / 3.25 s (Apple M5; see below) |
 
 What the numbers say:
 
 - The real model answers well when retrieval finds the note: it never cited a source it wasn't shown and abstained on all 6 unanswerable questions.
-- `NLEmbedding` alone is a weak retriever on this data (54% recall@5). Hybrid fusion still gives the best recall@5 (96%), which is what matters because 5 passages go to the model, but it *lowers* recall@1 compared with BM25 alone. Weighting the fusion toward BM25, or a stronger on-device embedding model, is the obvious next experiment.
-- The misses are instructive: "What's my espresso recipe?" fails because the note never says "espresso" (a paraphrase gap), and "What's the hangboard routine?" triggered a guardrail refusal.
-- The CI column is a *pipeline* check, not a quality score: the extractive baseline only quotes sentences that overlap the question, so it abstains often. It keeps CI deterministic and catches regressions in retrieval, prompting and citation handling.
+- **Fusion is weighted toward BM25** (lexical 1.0, semantic 0.1). `NLEmbedding` alone is a weak retriever here (48% recall@5), and plain RRF let it push the right note out of first place: on this dataset plain RRF gets 53% recall@1 and 0.70 MRR, while the weighted fusion gets 68% and 0.79 and keeps hybrid's recall@5. In effect BM25 sets the order and embeddings add notes BM25 missed. The weight was picked on the first 34 questions, before q35–q37 existed. On the CI hashing embedder, plain RRF is slightly better (0.80 vs 0.78 MRR), which is why the sweep stays in every report.
+- **Keyword retry on "couldn't find it"**: with retrieval held the same, it cut false abstentions from 13% to 7% and raised fact coverage from 83% to 88%. It answered two of the three held-out paraphrase questions ("bedtime rule" found the sleep note, "advice about my teeth" found the dentist note) without making up answers to the 6 unanswerable ones. It costs one extra model call, only when the first answer is an abstention.
+- **Remaining misses**: "What's my espresso recipe?" still fails. The retry *does* surface the coffee note, but the model won't connect "18 grams in, 36 out" to espresso. "What's the plan for the holidays with my family?" fails because the suggested keywords never included "parents". "What's the hangboard routine?" is refused by Apple's guardrails even after the neutral rephrase (likely the word "hang"); the app now explains the refusal instead of showing a generic error.
+- **Latency is noisy on this Mac.** Five full runs on 2026-12-07 ranged from 1.5 s to 5.0 s mean. A control run of the previous commit landed inside that range too, so the spread comes from the on-device model, not the code. Treat the table's figure as one sample.
+- The CI column is a *pipeline* check, not a quality score: the extractive baseline only quotes sentences that overlap the question, so it abstains often, and it can't suggest keywords, so the retry never fires there. It keeps CI deterministic and catches regressions in retrieval, prompting and citation handling.
 
 ### What runs where
 
@@ -141,9 +144,9 @@ CI virtual machines don't have Apple Intelligence, so real-model numbers come fr
 - **KMP with native screens, not shared UI.** The interesting logic (retrieval, the agent loop, citation checking, evaluation) is platform-neutral and worth writing and testing once. The UI is where platform feel matters, and where Apple's frameworks (Foundation Models, `@Observable`, accessibility) are Swift-first, so screens stay native.
 - **The model behind an interface.** Foundation Models is Swift-only, so the core defines `AnswerModel` and `EmbeddingProvider` and the platform injects implementations. That also makes the agent testable with scripted fakes and lets the eval compare models.
 - **Tools execute in Kotlin, but the platform drives the loop.** Apple's runtime already runs tool calling well; re-implementing it in Kotlin would mean prompting a 3B model to emit JSON. Keeping execution in Kotlin still gives exact citation tracking.
-- **Retrieve first, then let the model search.** A small model with a small context does better starting from evidence than deciding when to search.
+- **Retrieve first, and let the agent (not the model) search again.** A small model with a small context does better starting from evidence than deciding when to search. The eval showed it doesn't decide to search at all: zero tool calls across 37 questions. So the follow-up search is a deterministic agent step: on an abstention, the agent asks the model for keywords and searches with them.
 - **Brute-force vector search.** A personal corpus is thousands of chunks at most; a linear scan takes milliseconds and has no index to keep in sync.
-- **Hybrid retrieval with reciprocal-rank fusion.** BM25 and cosine scores aren't comparable, and RRF needs no tuning. The eval shows it helps recall@5 and hurts recall@1 on this data.
+- **Hybrid retrieval with weighted reciprocal-rank fusion.** BM25 and cosine scores aren't comparable, so ranks are fused instead of scores. Plain RRF hurt recall@1 with `NLEmbedding`, so the semantic ranker is down-weighted. One weight is tuned on a small dataset, and the sweep in every report keeps that choice easy to re-check.
 - **Lexical grounding check.** Cheap and deterministic, so it runs in CI. It can mark a faithful paraphrase as unsupported; an on-device entailment check would be more accurate.
 - **Dependencies kept small**: coroutines, SQLDelight, kotlinx-serialization and SKIE on the Kotlin side; no third-party Swift packages.
 
