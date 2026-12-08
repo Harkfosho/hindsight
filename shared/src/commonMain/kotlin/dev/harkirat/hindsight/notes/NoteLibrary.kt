@@ -5,6 +5,7 @@ import dev.harkirat.hindsight.core.IdGenerator
 import dev.harkirat.hindsight.retrieval.Chunk
 import dev.harkirat.hindsight.retrieval.Chunker
 import dev.harkirat.hindsight.retrieval.EmbeddingProvider
+import dev.harkirat.hindsight.retrieval.FusionWeights
 import dev.harkirat.hindsight.retrieval.IndexedChunk
 import dev.harkirat.hindsight.retrieval.RetrievalMode
 import dev.harkirat.hindsight.retrieval.SearchHit
@@ -103,15 +104,25 @@ class NoteLibrary(
     }
 
     /** Chunk-level search. Thread-safe and non-suspending: it reads the current snapshot. */
-    fun search(query: String, mode: RetrievalMode = RetrievalMode.HYBRID, limit: Int = DEFAULT_LIMIT): List<SearchHit> {
+    fun search(
+        query: String,
+        mode: RetrievalMode = RetrievalMode.HYBRID,
+        limit: Int = DEFAULT_LIMIT,
+        weights: FusionWeights = FusionWeights.DEFAULT,
+    ): List<SearchHit> {
         val index = indexState.value
-        return index.search(query, queryEmbedding(query, mode, index), mode, limit)
+        return index.search(query, queryEmbedding(query, mode, index), mode, limit, weights)
     }
 
     /** Note-level search (best chunk per note). */
-    fun searchNotes(query: String, mode: RetrievalMode = RetrievalMode.HYBRID, limit: Int = DEFAULT_LIMIT): List<SearchHit> {
+    fun searchNotes(
+        query: String,
+        mode: RetrievalMode = RetrievalMode.HYBRID,
+        limit: Int = DEFAULT_LIMIT,
+        weights: FusionWeights = FusionWeights.DEFAULT,
+    ): List<SearchHit> {
         val index = indexState.value
-        return index.searchNotes(query, queryEmbedding(query, mode, index), mode, limit)
+        return index.searchNotes(query, queryEmbedding(query, mode, index), mode, limit, weights)
     }
 
     private fun queryEmbedding(query: String, mode: RetrievalMode, index: SearchIndex): FloatArray? =

@@ -4,6 +4,7 @@ import dev.harkirat.hindsight.notes.Note
 import dev.harkirat.hindsight.retrieval.Chunk
 import dev.harkirat.hindsight.retrieval.Chunker
 import dev.harkirat.hindsight.retrieval.EmbeddingProvider
+import dev.harkirat.hindsight.retrieval.FusionWeights
 import dev.harkirat.hindsight.retrieval.HashingEmbedder
 import dev.harkirat.hindsight.retrieval.IndexedChunk
 import dev.harkirat.hindsight.retrieval.RetrievalMode
@@ -12,6 +13,7 @@ import dev.harkirat.hindsight.retrieval.Tokenizer
 import dev.harkirat.hindsight.retrieval.Vectors
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -101,6 +103,40 @@ class SearchIndexTest {
         assertEquals("note2", hits.first().chunk.noteId)
         assertEquals(1, hits.first().lexicalRank)
         assertEquals(1, hits.first().semanticRank)
+    }
+
+    /**
+     * The rankers disagree: BM25 puts "a" first, embeddings put "b" first and "a" last. Plain RRF
+     * lets "b" win; down-weighting the semantic ranker hands the top spot back to BM25.
+     */
+    private val disagreeing = SearchIndex(
+        listOf(
+            IndexedChunk(Chunk("a#0", "a", 0, "tomatoes tomatoes"), "Garden", Tokenizer.terms("garden tomatoes tomatoes"), floatArrayOf(0f, 1f)),
+            IndexedChunk(Chunk("b#0", "b", 0, "soil notes"), "Garden", Tokenizer.terms("garden soil"), floatArrayOf(1f, 0f)),
+            IndexedChunk(Chunk("c#0", "c", 0, "unrelated"), "Other", Tokenizer.terms("other unrelated"), floatArrayOf(0.9f, 0.1f)),
+        ),
+    )
+    private val disagreeingQuery = "garden tomatoes"
+    private val disagreeingVector = floatArrayOf(1f, 0f)
+
+    @Test
+    fun equalWeightsMatchPlainRrf() {
+        val equal = disagreeing.search(disagreeingQuery, disagreeingVector, RetrievalMode.HYBRID, 3, FusionWeights.EQUAL)
+        assertEquals(listOf("b", "a", "c"), equal.map { it.chunk.noteId })
+    }
+
+    @Test
+    fun lexicalWeightedFusionLetsBm25PickTheTopHit() {
+        val hits = disagreeing.search(disagreeingQuery, disagreeingVector, RetrievalMode.HYBRID, 3, FusionWeights(1.0, 0.25))
+        assertEquals("a", hits.first().chunk.noteId)
+        assertEquals(1, hits.first().lexicalRank)
+        assertEquals(3, hits.first().semanticRank)
+        assertEquals(setOf("a", "b", "c"), hits.map { it.chunk.noteId }.toSet(), "semantic-only hits still come through")
+    }
+
+    @Test
+    fun negativeFusionWeightsAreRejected() {
+        assertFailsWith<IllegalArgumentException> { FusionWeights(1.0, -0.1) }
     }
 
     @Test

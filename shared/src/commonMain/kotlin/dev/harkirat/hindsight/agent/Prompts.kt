@@ -14,6 +14,29 @@ object Prompts {
         Answer in one to three short sentences, speaking to the user as "you".
     """.trimIndent()
 
+    /** A neutral restatement for one retry after a guardrail refusal; the question itself is unchanged. */
+    fun neutralReframe(question: String): String = "Summarize what my notes say about this: ${question.trim()}"
+
+    val keywordInstructions: String = """
+        You suggest search keywords for a personal notes app.
+        Reply with 3 to 6 words related to the question, including other words a note might use for the same thing, separated by commas. No other text.
+    """.trimIndent()
+
+    fun keywordRequest(question: String): String = "Question: ${question.trim()}"
+
+    /** Turns "coffee, grinder, beans" into a search query; null when the reply has no usable words. */
+    fun parseKeywords(reply: String): String? =
+        reply.split(',', '\n', ';')
+            .map { it.trim().trim('-', '*', '.', '"').trim() }
+            .filter { it.isNotEmpty() && it.length <= MAX_KEYWORD_CHARS }
+            .distinct()
+            .take(MAX_KEYWORDS)
+            .joinToString(" ")
+            .ifEmpty { null }
+
+    private const val MAX_KEYWORDS: Int = 6
+    private const val MAX_KEYWORD_CHARS: Int = 40
+
     /** Total characters of source text placed in the prompt. */
     const val SOURCE_BUDGET_CHARS: Int = 2_400
 

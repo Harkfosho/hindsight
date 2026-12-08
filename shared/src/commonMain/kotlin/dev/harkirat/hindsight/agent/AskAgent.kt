@@ -34,6 +34,14 @@ data class AskConfig(
     /** Passages used on the retry after the context window overflows. */
     val reducedSourceLimit: Int = 2,
     val retrievalMode: RetrievalMode = RetrievalMode.HYBRID,
+    /**
+     * When the model abstains, ask it for related keywords, search with them and answer once more.
+     * The on-device model does not call searchNotes by itself, so this is what closes paraphrase
+     * gaps such as "espresso" vs a note that only says "grinder".
+     */
+    val rewriteOnAbstain: Boolean = true,
+    /** When Apple's guardrails refuse a question, try once more with a neutral "summarize" framing. */
+    val rephraseOnGuardrail: Boolean = true,
 )
 
 /**
@@ -69,31 +77,89 @@ class AskAgent(
             return@flow
         }
 
-        var attemptSources = sources
-        var retried = false
-        while (true) {
-            val outcome = runModel(trimmed, attemptSources, tracker) { emit(it) }
-            if (outcome is Outcome.Done) return@flow
-            val error = (outcome as Outcome.Error).error
-            if (error.kind == ModelErrorKind.CONTEXT_WINDOW_EXCEEDED && !retried && attemptSources.size > config.reducedSourceLimit) {
-                retried = true
-                attemptSources = attemptSources.take(config.reducedSourceLimit)
-                continue
-            }
-            emit(AskEvent.Failed(error, sources))
-            return@flow
+        val initial = answerWithSources(trimmed, sources, tracker, holdAbstention = config.rewriteOnAbstain) { emit(it) }
+        val first = if (initial is Outcome.Error && initial.error.kind == ModelErrorKind.GUARDRAIL_VIOLATION && config.rephraseOnGuardrail) {
+            answerWithSources(Prompts.neutralReframe(trimmed), sources, tracker, holdAbstention = config.rewriteOnAbstain) { emit(it) }
+        } else {
+            initial
+        }
+        val final = if (first is Outcome.Done && first.answer.abstained && config.rewriteOnAbstain) {
+            // Rebuild the kept abstention so its sources and tool calls include the rewrite attempt.
+            rewriteAndRetry(trimmed, tracker) { emit(it) } ?: Outcome.Done(tracker.finish(first.answer.text))
+        } else {
+            first
+        }
+        when (final) {
+            is Outcome.Done -> emit(AskEvent.Answered(final.answer))
+            is Outcome.Error -> emit(AskEvent.Failed(final.error, sources))
         }
     }.flowOn(Dispatchers.Default)
 
     private sealed interface Outcome {
-        data object Done : Outcome
+        data class Done(val answer: Answer) : Outcome
         data class Error(val error: ModelError) : Outcome
+    }
+
+    /** Runs the model on [sources], retrying once with fewer sources if the context window overflows. */
+    private suspend fun answerWithSources(
+        question: String,
+        sources: List<Source>,
+        tracker: CitationTracker,
+        holdAbstention: Boolean,
+        emit: suspend (AskEvent) -> Unit,
+    ): Outcome {
+        var attemptSources = sources
+        var retried = false
+        while (true) {
+            val outcome = runModel(question, attemptSources, tracker, holdAbstention, emit)
+            if (outcome is Outcome.Error && outcome.error.kind == ModelErrorKind.CONTEXT_WINDOW_EXCEEDED &&
+                !retried && attemptSources.size > config.reducedSourceLimit
+            ) {
+                retried = true
+                attemptSources = attemptSources.take(config.reducedSourceLimit)
+                continue
+            }
+            return outcome
+        }
+    }
+
+    /**
+     * Second chance after an abstention: related keywords from the model, a search with them, and
+     * one more answer over the passages that search adds. Returns null (keep the abstention) when
+     * there are no keywords, no new passages, or the second attempt fails.
+     */
+    private suspend fun rewriteAndRetry(
+        question: String,
+        tracker: CitationTracker,
+        emit: suspend (AskEvent) -> Unit,
+    ): Outcome.Done? {
+        val keywords = relatedKeywords(question) ?: return null
+        val known = tracker.sources.size
+        val fresh = library.search(keywords, config.retrievalMode, config.sourceLimit)
+            .map { hit -> tracker.register(hit, noteDate(hit.chunk.noteId)) }
+            .filter { it.number > known }
+        tracker.recordToolCall(ToolCallRecord(REWRITE_TOOL, mapOf("query" to keywords), fresh.map { it.number }))
+        if (fresh.isEmpty()) return null
+        emit(AskEvent.Searching)
+        emit(AskEvent.SourcesFound(tracker.sources))
+        return answerWithSources(question, fresh, tracker, holdAbstention = false, emit) as? Outcome.Done
+    }
+
+    private suspend fun relatedKeywords(question: String): String? {
+        val session = model.openSession(Prompts.keywordInstructions, emptyList())
+        var text: String? = null
+        session.responses(Prompts.keywordRequest(question)).collect { event ->
+            if (event is ModelEvent.Complete) text = event.text
+        }
+        // A model that can't suggest keywords (or declines) answers like an abstention: not a query.
+        return text?.takeUnless(AnswerPolicy::isAbstention)?.let(Prompts::parseKeywords)
     }
 
     private suspend fun runModel(
         question: String,
         sources: List<Source>,
         tracker: CitationTracker,
+        holdAbstention: Boolean,
         emit: suspend (AskEvent) -> Unit,
     ): Outcome {
         val tools = listOf(SearchNotesTool(library, tracker), ReadNoteTool(library, tracker))
@@ -101,11 +167,12 @@ class AskAgent(
         var outcome: Outcome = Outcome.Error(ModelError(ModelErrorKind.OTHER, "The model stopped without an answer."))
         session.responses(Prompts.question(question, sources)).collect { event ->
             when (event) {
-                is ModelEvent.Partial -> emit(AskEvent.Answering(event.text, tracker.segments(event.text, isPartial = true)))
-                is ModelEvent.Complete -> {
-                    emit(AskEvent.Answered(tracker.finish(event.text.trim())))
-                    outcome = Outcome.Done
+                is ModelEvent.Partial -> {
+                    // Don't flash "I couldn't find that" when a rewrite retry may replace it.
+                    val mayBeAbstaining = holdAbstention && AnswerPolicy.NOT_FOUND.startsWith(event.text.trim())
+                    if (!mayBeAbstaining) emit(AskEvent.Answering(event.text, tracker.segments(event.text, isPartial = true)))
                 }
+                is ModelEvent.Complete -> outcome = Outcome.Done(tracker.finish(event.text.trim()))
                 is ModelEvent.Failure -> outcome = Outcome.Error(event.error)
             }
         }
@@ -113,4 +180,9 @@ class AskAgent(
     }
 
     private fun noteDate(noteId: String): String = library.note(noteId)?.let { Dates.isoDate(it.createdAt) }.orEmpty()
+
+    companion object {
+        /** Tool-call record name for the agent's own keyword-rewrite search. */
+        const val REWRITE_TOOL: String = "rewriteSearch"
+    }
 }

@@ -1,5 +1,5 @@
 {
-  "name": "journal-v1",
+  "name": "journal-v2",
   "notes": [
     {"id": "n01", "title": "Apartment decision", "date": "2026-09-14", "body": "Toured both places again today. The North Park one has the better kitchen but the commute would be 40 minutes each way.\n\nDecided: we're taking the smaller place in Normal Heights. Rent is $2,350, it's a 12 minute bike ride to work, and the landlord allows the cat. Lease starts November 1."},
     {"id": "n02", "title": "Moving logistics", "date": "2026-10-20", "body": "Booked Coastline Movers for October 31 with an 8am arrival window. The quote was $640 for a two-person crew with a three hour minimum.\nStill need to cancel the internet at the old place and forward the mail."},
@@ -66,6 +66,9 @@
     {"id": "q31", "question": "Which hotel did we book in Paris?", "relevant": [], "category": "unanswerable"},
     {"id": "q32", "question": "How much did the new couch cost?", "relevant": [], "category": "unanswerable"},
     {"id": "q33", "question": "What is my blood type?", "relevant": [], "category": "unanswerable"},
-    {"id": "q34", "question": "When is my next guitar lesson?", "relevant": [], "category": "unanswerable"}
+    {"id": "q34", "question": "When is my next guitar lesson?", "relevant": [], "category": "unanswerable"},
+    {"id": "q35", "question": "What's my bedtime rule?", "relevant": ["n20"], "facts": [["10pm", "10 pm", "screens"]], "category": "paraphrase"},
+    {"id": "q36", "question": "What advice did I get about my teeth?", "relevant": ["n17"], "facts": [["soft brush", "brushing too hard"]], "category": "paraphrase"},
+    {"id": "q37", "question": "What's the plan for the holidays with my family?", "relevant": ["n28"], "facts": [["December 20", "Dec 20", "12-20"]], "category": "paraphrase"}
   ]
 }

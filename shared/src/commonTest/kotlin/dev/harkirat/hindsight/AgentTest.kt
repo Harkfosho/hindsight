@@ -144,10 +144,121 @@ class AskAgentTest {
 
     @Test
     fun otherErrorsFailWithSources() = runTest {
-        val model = ScriptedModel(listOf(listOf(Step.Fail(ModelError(ModelErrorKind.GUARDRAIL_VIOLATION, "blocked")))))
+        val model = ScriptedModel(listOf(listOf(Step.Fail(ModelError(ModelErrorKind.OTHER, "broken")))))
         val failed = assertIs<AskEvent.Failed>(AskAgent(library(), model).ask("apartment").toList().last())
-        assertEquals(ModelErrorKind.GUARDRAIL_VIOLATION, failed.error.kind)
+        assertEquals(ModelErrorKind.OTHER, failed.error.kind)
+        assertTrue(failed.sources.isNotEmpty())
         assertEquals(1, model.prompts.size)
+    }
+
+    private val refusal = ModelError(ModelErrorKind.GUARDRAIL_VIOLATION, "blocked")
+
+    @Test
+    fun guardrailRefusalRetriesOnceWithNeutralFraming() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Fail(refusal)), listOf(Step.Complete("The race is on December 13 [1]."))))
+        val events = AskAgent(library(), model).ask("When is the race?").toList()
+
+        assertEquals(2, model.prompts.size)
+        assertTrue(model.prompts[1].endsWith("Question: Summarize what my notes say about this: When is the race?"), model.prompts[1])
+        val answer = assertIs<AskEvent.Answered>(events.last()).answer
+        assertEquals(listOf("Half marathon"), answer.citedSources.map { it.noteTitle })
+    }
+
+    @Test
+    fun secondGuardrailRefusalFailsWithItsKind() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Fail(refusal))))
+        val failed = assertIs<AskEvent.Failed>(AskAgent(library(), model).ask("When is the race?").toList().last())
+
+        assertEquals(2, model.prompts.size, "one rephrased retry, no more")
+        assertEquals(ModelErrorKind.GUARDRAIL_VIOLATION, failed.error.kind)
+        assertEquals("Half marathon", failed.sources.first().noteTitle)
+    }
+
+    @Test
+    fun guardrailRephraseCanBeTurnedOff() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Fail(refusal))))
+        val events = AskAgent(library(), model, AskConfig(rephraseOnGuardrail = false)).ask("When is the race?").toList()
+
+        assertEquals(1, model.prompts.size)
+        assertIs<AskEvent.Failed>(events.last())
+    }
+
+    @Test
+    fun abstentionTriggersKeywordRewriteAndASecondAnswer() = runTest {
+        val library = library().apply {
+            save(null, "Coffee", "Dialed in the new grinder: 18 grams in, 36 grams out, about 28 seconds.")
+        }
+        val model = ScriptedModel(
+            listOf(
+                listOf(Step.Partial("I couldn't"), Step.Complete(AnswerPolicy.NOT_FOUND)),
+                listOf(Step.Complete("- coffee\n- grinder, beans.")),
+                listOf(Step.Partial("18 grams in"), Step.Complete("18 grams in, 36 grams out [2].")),
+            ),
+        )
+        val events = AskAgent(library, model, AskConfig(sourceLimit = 1)).ask("What's my espresso recipe?").toList()
+
+        assertEquals(3, model.prompts.size)
+        assertEquals("Question: What's my espresso recipe?", model.prompts[1])
+        assertTrue(model.prompts[2].contains("[2] Coffee"), model.prompts[2])
+        assertTrue(!model.prompts[2].contains("[1]"), "the retry only shows the passages the rewrite added")
+        assertEquals(2, events.count { it == AskEvent.Searching })
+        assertTrue(
+            events.filterIsInstance<AskEvent.Answering>().none { it.text.startsWith("I couldn't") },
+            "a possible abstention is held back while a retry may replace it",
+        )
+        val answer = assertIs<AskEvent.Answered>(events.last()).answer
+        assertTrue(!answer.abstained)
+        assertEquals(listOf("Coffee"), answer.citedSources.map { it.noteTitle })
+        val rewrite = answer.toolCalls.single { it.tool == AskAgent.REWRITE_TOOL }
+        assertEquals("coffee grinder beans", rewrite.arguments["query"])
+        assertEquals(listOf(2), rewrite.sourceNumbers)
+    }
+
+    @Test
+    fun abstentionStandsWhenTheRewriteFindsNothingNew() = runTest {
+        val model = ScriptedModel(
+            listOf(
+                listOf(Step.Complete(AnswerPolicy.NOT_FOUND)),
+                listOf(Step.Complete("blood type, medical")),
+            ),
+        )
+        val events = AskAgent(library(), model).ask("What is my blood type?").toList()
+
+        assertEquals(2, model.prompts.size, "every passage was already shown, so no second answer")
+        assertEquals(1, events.count { it == AskEvent.Searching })
+        val answer = assertIs<AskEvent.Answered>(events.last()).answer
+        assertTrue(answer.abstained)
+        assertEquals(AnswerPolicy.NOT_FOUND, answer.text)
+        assertTrue(answer.toolCalls.single { it.tool == AskAgent.REWRITE_TOOL }.sourceNumbers.isEmpty())
+    }
+
+    @Test
+    fun abstainingKeywordReplyIsNotUsedAsAQuery() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Complete(AnswerPolicy.NOT_FOUND))))
+        val answer = assertIs<AskEvent.Answered>(
+            AskAgent(library(), model, AskConfig(sourceLimit = 1)).ask("What is my blood type?").toList().last(),
+        ).answer
+
+        assertEquals(2, model.prompts.size, "answer, then the keyword request; no search or second answer")
+        assertTrue(answer.abstained)
+        assertTrue(answer.toolCalls.none { it.tool == AskAgent.REWRITE_TOOL })
+    }
+
+    @Test
+    fun rewriteCanBeTurnedOff() = runTest {
+        val model = ScriptedModel(listOf(listOf(Step.Partial("I couldn't"), Step.Complete(AnswerPolicy.NOT_FOUND))))
+        val events = AskAgent(library(), model, AskConfig(rewriteOnAbstain = false)).ask("What is my blood type?").toList()
+
+        assertEquals(1, model.prompts.size)
+        assertEquals("I couldn't", events.filterIsInstance<AskEvent.Answering>().single().text)
+        assertTrue(assertIs<AskEvent.Answered>(events.last()).answer.abstained)
+    }
+
+    @Test
+    fun parsesKeywordReplies() {
+        assertEquals("coffee grinder beans", Prompts.parseKeywords("- coffee\n- grinder, beans."))
+        assertEquals("sleep screens", Prompts.parseKeywords("\"sleep\"; screens, sleep"))
+        assertEquals(null, Prompts.parseKeywords(" , \n"))
     }
 
     @Test

@@ -9,8 +9,29 @@ enum class RetrievalMode {
     /** Cosine similarity over embeddings only. */
     SEMANTIC,
 
-    /** Reciprocal-rank fusion of LEXICAL and SEMANTIC. Falls back to LEXICAL when no vectors exist. */
+    /** Weighted reciprocal-rank fusion of LEXICAL and SEMANTIC (see [FusionWeights.DEFAULT]). Falls back to LEXICAL when no vectors exist. */
     HYBRID,
+}
+
+/**
+ * Per-ranker weights for reciprocal-rank fusion. Equal weights are plain RRF; a lower semantic
+ * weight lets BM25 decide the top spot while embeddings still pull in notes BM25 missed.
+ */
+data class FusionWeights(val lexical: Double, val semantic: Double) {
+    init {
+        require(lexical >= 0.0 && semantic >= 0.0) { "Fusion weights must be non-negative: $this" }
+    }
+
+    companion object {
+        val EQUAL: FusionWeights = FusionWeights(1.0, 1.0)
+
+        /**
+         * BM25 sets the order; embeddings break ties and add notes BM25 missed. On the real
+         * NLEmbedding eval this matched BM25's recall@1 and MRR while keeping hybrid's recall@5
+         * (see eval/results/macos-apple-on-device.md for the sweep).
+         */
+        val DEFAULT: FusionWeights = FusionWeights(1.0, 0.1)
+    }
 }
 
 /** A chunk ready to search: its stemmed terms and (optionally) its embedding. */
@@ -50,7 +71,13 @@ class SearchIndex(val chunks: List<IndexedChunk>) {
     val hasEmbeddings: Boolean get() = chunks.any { it.embedding != null }
 
     /** Ranks chunks. [queryEmbedding] may be null, in which case semantic ranking is skipped. */
-    fun search(query: String, queryEmbedding: FloatArray?, mode: RetrievalMode, limit: Int): List<SearchHit> {
+    fun search(
+        query: String,
+        queryEmbedding: FloatArray?,
+        mode: RetrievalMode,
+        limit: Int,
+        weights: FusionWeights = FusionWeights.DEFAULT,
+    ): List<SearchHit> {
         if (chunks.isEmpty() || limit <= 0) return emptyList()
         val lexical = if (mode != RetrievalMode.SEMANTIC) lexicalRanking(query) else emptyList()
         val semantic = if (mode != RetrievalMode.LEXICAL && queryEmbedding != null) semanticRanking(queryEmbedding) else emptyList()
@@ -61,7 +88,7 @@ class SearchIndex(val chunks: List<IndexedChunk>) {
         val scored: List<Pair<Int, Double>> = when (mode) {
             RetrievalMode.LEXICAL -> lexical
             RetrievalMode.SEMANTIC -> semantic
-            RetrievalMode.HYBRID -> fuse(lexical, semantic)
+            RetrievalMode.HYBRID -> fuse(lexical, semantic, weights)
         }
         return scored.take(limit).map { (index, score) ->
             val indexed = chunks[index]
@@ -70,8 +97,14 @@ class SearchIndex(val chunks: List<IndexedChunk>) {
     }
 
     /** Best chunk per note, in rank order: what a "which notes match" question needs. */
-    fun searchNotes(query: String, queryEmbedding: FloatArray?, mode: RetrievalMode, limit: Int): List<SearchHit> =
-        search(query, queryEmbedding, mode, chunks.size)
+    fun searchNotes(
+        query: String,
+        queryEmbedding: FloatArray?,
+        mode: RetrievalMode,
+        limit: Int,
+        weights: FusionWeights = FusionWeights.DEFAULT,
+    ): List<SearchHit> =
+        search(query, queryEmbedding, mode, chunks.size, weights)
             .distinctBy { it.chunk.noteId }
             .take(limit)
 
@@ -101,12 +134,16 @@ class SearchIndex(val chunks: List<IndexedChunk>) {
             index to Vectors.cosine(queryEmbedding, embedding)
         }.sortedWith(compareByDescending<Pair<Int, Double>> { it.second }.thenBy { it.first })
 
-    /** Reciprocal-rank fusion: robust to the two scorers having incomparable scales. */
-    private fun fuse(lexical: List<Pair<Int, Double>>, semantic: List<Pair<Int, Double>>): List<Pair<Int, Double>> {
+    /** Weighted reciprocal-rank fusion: robust to the two scorers having incomparable scales. */
+    private fun fuse(
+        lexical: List<Pair<Int, Double>>,
+        semantic: List<Pair<Int, Double>>,
+        weights: FusionWeights,
+    ): List<Pair<Int, Double>> {
         if (semantic.isEmpty()) return lexical
         val fused = HashMap<Int, Double>()
-        lexical.take(FUSION_DEPTH).forEachIndexed { rank, (index, _) -> fused[index] = (fused[index] ?: 0.0) + 1.0 / (RRF_K + rank + 1) }
-        semantic.take(FUSION_DEPTH).forEachIndexed { rank, (index, _) -> fused[index] = (fused[index] ?: 0.0) + 1.0 / (RRF_K + rank + 1) }
+        lexical.take(FUSION_DEPTH).forEachIndexed { rank, (index, _) -> fused[index] = (fused[index] ?: 0.0) + weights.lexical / (RRF_K + rank + 1) }
+        semantic.take(FUSION_DEPTH).forEachIndexed { rank, (index, _) -> fused[index] = (fused[index] ?: 0.0) + weights.semantic / (RRF_K + rank + 1) }
         return fused.entries.map { it.key to it.value }
             .sortedWith(compareByDescending<Pair<Int, Double>> { it.second }.thenBy { it.first })
     }

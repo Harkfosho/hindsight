@@ -16,7 +16,7 @@ object ReportFormatter {
         appendLine("| Mode | Recall@1 | Recall@3 | Recall@5 | MRR |")
         appendLine("|---|---|---|---|---|")
         report.retrieval.forEach {
-            appendLine("| ${it.mode.name.lowercase()} | ${pct(it.recallAt1)} | ${pct(it.recallAt3)} | ${pct(it.recallAt5)} | ${dec(it.mrr)} |")
+            appendLine("| ${modeLabel(it)} | ${pct(it.recallAt1)} | ${pct(it.recallAt3)} | ${pct(it.recallAt5)} | ${dec(it.mrr)} |")
         }
         val a = report.answers ?: return@buildString
         appendLine()
@@ -37,14 +37,22 @@ object ReportFormatter {
         appendLine()
         appendLine("## Per question")
         appendLine()
-        appendLine("| Id | Category | Facts | Cited | Abstained | Answer |")
-        appendLine("|---|---|---|---|---|---|")
+        appendLine("| Id | Category | Facts | Cited | Tool calls | Abstained | Answer |")
+        appendLine("|---|---|---|---|---|---|---|")
         report.results.forEach { r ->
             val answer = (r.error ?: r.answerText).replace('\n', ' ').replace("|", "\\|").take(160)
             val cited = r.citedNoteIds.joinToString(", ").ifEmpty { "-" }
             val facts = if (r.question.answerable) pct(r.factCoverage) else "-"
-            appendLine("| ${r.question.id} | ${r.question.category} | $facts | $cited | ${if (r.abstained) "yes" else "no"} | $answer |")
+            appendLine("| ${r.question.id} | ${r.question.category} | $facts | $cited | ${r.toolCalls} | ${if (r.abstained) "yes" else "no"} | $answer |")
         }
+    }
+
+    /** "hybrid" for what the app ships; sweep rows also name their weights, e.g. "hybrid (lexical 1.00, semantic 0.50)". */
+    fun modeLabel(scores: RetrievalScores): String {
+        val name = scores.mode.name.lowercase()
+        val w = scores.weights ?: return name
+        val weights = "lexical ${dec(w.lexical)}, semantic ${dec(w.semantic)}"
+        return if (scores.isSweep) "$name sweep ($weights)" else "**$name** ($weights, shipped)"
     }
 
     fun pct(value: Double): String = "${(value * 100).roundToInt()}%"
