@@ -14,17 +14,17 @@ jobs:
     name: Shared Kotlin core (JVM tests + eval with fakes)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Unit tests
         run: ./gradlew :shared:jvmTest --console=plain
       - name: Evaluation (hashing embedder + extractive baseline)
         run: ./gradlew :shared:runEval --console=plain
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: shared-reports
@@ -37,16 +37,16 @@ jobs:
     # GitHub's Xcode 27 image (macOS 27, Apple silicon); macos-26 only ships Xcode 26.
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Select Xcode 27.0 (matches the local toolchain)
         run: |
           sudo xcode-select -s /Applications/Xcode_27.0.app
           xcodebuild -version
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build Shared.xcframework
         run: scripts/build-shared.sh debug
       - name: Swift package tests (adapters + Kotlin/Swift bridge, macOS)
@@ -59,7 +59,7 @@ jobs:
           xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight \
             -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData \
             -resultBundlePath ../build/Hindsight.xcresult
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ios-test-results
