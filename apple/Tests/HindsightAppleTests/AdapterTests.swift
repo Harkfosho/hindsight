@@ -92,7 +92,7 @@ struct BridgeTests {
             model: ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: ModelAvailability.companion.AVAILABLE),
             clock: SystemClock.shared,
             ids: UuidGenerator.shared,
-            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid)
+            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
         )
         defer { core.close() }
         try await core.addSampleNotes()
@@ -116,7 +116,7 @@ struct BridgeTests {
             model: ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: ModelAvailability.companion.AVAILABLE),
             clock: SystemClock.shared,
             ids: UuidGenerator.shared,
-            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid)
+            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
         )
         defer { core.close() }
         try await core.load()

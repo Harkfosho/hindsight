@@ -37,13 +37,13 @@ object ReportFormatter {
         appendLine()
         appendLine("## Per question")
         appendLine()
-        appendLine("| Id | Category | Facts | Cited | Abstained | Answer |")
-        appendLine("|---|---|---|---|---|---|")
+        appendLine("| Id | Category | Facts | Cited | Tool calls | Abstained | Answer |")
+        appendLine("|---|---|---|---|---|---|---|")
         report.results.forEach { r ->
             val answer = (r.error ?: r.answerText).replace('\n', ' ').replace("|", "\\|").take(160)
             val cited = r.citedNoteIds.joinToString(", ").ifEmpty { "-" }
             val facts = if (r.question.answerable) pct(r.factCoverage) else "-"
-            appendLine("| ${r.question.id} | ${r.question.category} | $facts | $cited | ${if (r.abstained) "yes" else "no"} | $answer |")
+            appendLine("| ${r.question.id} | ${r.question.category} | $facts | $cited | ${r.toolCalls} | ${if (r.abstained) "yes" else "no"} | $answer |")
         }
     }
 

@@ -46,7 +46,7 @@ final class AppEnvironment {
             model: Self.model(for: configuration.model),
             clock: SystemClock.shared,
             ids: UuidGenerator.shared,
-            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid)
+            askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
         )
     }
 

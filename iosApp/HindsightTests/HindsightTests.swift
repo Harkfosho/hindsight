@@ -11,7 +11,7 @@ private func makeCore(model: any AnswerModel = ExtractiveModel(tokenDelayMillis:
         model: model,
         clock: SystemClock.shared,
         ids: UuidGenerator.shared,
-        askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid)
+        askConfig: AskConfig(sourceLimit: 5, reducedSourceLimit: 2, retrievalMode: .hybrid, rewriteOnAbstain: true)
     )
 }
 
