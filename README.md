@@ -54,7 +54,7 @@ apple/      Foundation Models + NL adapters, eval CLI
 iosApp/     SwiftUI
 androidApp/ Compose + Gemini Nano
 eval/       dataset + reports
-docs/       architecture, evaluation, screenshots
+docs/       architecture, evaluation, development, screenshots
 ```
 
 ## Privacy
@@ -79,24 +79,8 @@ Same `NoteLibrary` / `AskAgent` as the apps, on [`eval/dataset.json`](eval/datas
 
 Apple column: Foundation Models, 2026-12-07. Gemini Nano is covered by mapping unit tests, not this table.
 
-## Develop
-
-**iOS** (Xcode 27, JDK 21, Apple silicon; real answers need Apple Intelligence):
-
-```bash
-scripts/build-shared.sh && open iosApp/Hindsight.xcodeproj
-```
-
-**Android** (JDK 21, Android SDK):
-
-```bash
-./gradlew :androidApp:installDebug
-```
-
-**Tests:** `./gradlew :shared:jvmTest :shared:runEval :androidApp:testDebugUnitTest` · `cd apple && swift test` · iOS / Compose UI tests as in CI. Real Apple eval: `cd apple && swift run -c release hindsight-eval --embedder nl --model apple --out ../eval/results/macos-apple-on-device.md`.
-
-**TestFlight:** `DEVELOPMENT_TEAM=<id> scripts/archive-testflight.sh` (bundle ID `dev.harkirat.Hindsight`). `UNSIGNED=1` checks a Release archive without an account.
-
 ## License
 
 MIT
+
+Build, test, and TestFlight notes: [`docs/development.md`](docs/development.md).
