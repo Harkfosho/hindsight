@@ -23,13 +23,13 @@
 | Fact coverage (answerable) | 26% |
 | Citation precision | 68% |
 | Citation recall | 29% |
-| Grounded sentences | 100% |
+| Grounded sentences (lexical) | 100% |
 | Answers with an invalid citation | 0% |
 | Correct abstention (unanswerable) | 100% |
 | False abstention (answerable) | 65% |
 | Errors | 0 |
-| Latency mean / p95 | 1 ms / 1 ms |
-| Time to first token (mean) | 2 ms |
+| Latency mean / p95 | 3 ms / 5 ms |
+| Time to first token (mean) | 5 ms |
 
 ## Per question
 

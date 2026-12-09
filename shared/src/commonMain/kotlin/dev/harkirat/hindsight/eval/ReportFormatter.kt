@@ -10,6 +10,7 @@ object ReportFormatter {
         appendLine("- Dataset: `${report.datasetName}` (${report.noteCount} notes, ${report.questionCount} questions)")
         appendLine("- Embedder: `${report.embedderId}`")
         appendLine("- Answer model: `${report.modelName}`")
+        report.judgeName?.let { appendLine("- Grounding judge: `$it`") }
         appendLine()
         appendLine("## Retrieval (answerable questions, note level)")
         appendLine()
@@ -27,13 +28,41 @@ object ReportFormatter {
         appendLine("| Fact coverage (answerable) | ${pct(a.factCoverage)} |")
         appendLine("| Citation precision | ${pct(a.citationPrecision)} |")
         appendLine("| Citation recall | ${pct(a.citationRecall)} |")
-        appendLine("| Grounded sentences | ${pct(a.groundedSentenceRate)} |")
+        appendLine("| Grounded sentences (lexical) | ${pct(a.groundedSentenceRate)} |")
+        a.judgedGroundedRate?.let {
+            appendLine("| Grounded sentences (judge) | ${pct(it)} (${a.judgeUnclearSentences} unclear) |")
+        }
+        a.judgeControlRejectRate?.let {
+            appendLine("| Judge control: rejects a sentence against an unrelated note | ${pct(it)} (${a.judgeControlCount} pairs) |")
+        }
         appendLine("| Answers with an invalid citation | ${pct(a.invalidCitationRate)} |")
         appendLine("| Correct abstention (unanswerable) | ${pct(a.abstentionAccuracy)} |")
         appendLine("| False abstention (answerable) | ${pct(a.falseAbstentionRate)} |")
         appendLine("| Errors | ${a.errorCount} |")
         appendLine("| Latency mean / p95 | ${a.meanLatencyMillis} ms / ${a.p95LatencyMillis} ms |")
         appendLine("| Time to first token (mean) | ${a.meanFirstTokenMillis?.let { "$it ms" } ?: "n/a"} |")
+        val disagreements = report.results.flatMap { r ->
+            r.sentences.filter { s ->
+                s.judged != null && s.judged != Verdict.UNCLEAR && s.check.supported != (s.judged == Verdict.SUPPORTED)
+            }.map { r.question.id to it }
+        }
+        if (report.judgeName != null) {
+            appendLine()
+            appendLine("## Grounding: lexical check vs judge")
+            appendLine()
+            if (disagreements.isEmpty()) {
+                appendLine("The lexical check and the judge agreed on every sentence.")
+            } else {
+                appendLine("| Id | Lexical | Judge | Sentence |")
+                appendLine("|---|---|---|---|")
+                disagreements.forEach { (id, s) ->
+                    val lexical = if (s.check.supported) "supported" else "unsupported (${pct(s.check.support)} overlap)"
+                    val judged = s.judged?.name?.lowercase().orEmpty()
+                    val sentence = s.check.sentence.replace('\n', ' ').replace("|", "\\|").take(160)
+                    appendLine("| $id | $lexical | $judged | $sentence |")
+                }
+            }
+        }
         appendLine()
         appendLine("## Per question")
         appendLine()

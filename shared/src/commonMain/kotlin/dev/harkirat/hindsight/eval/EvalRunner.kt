@@ -3,6 +3,7 @@ package dev.harkirat.hindsight.eval
 import dev.harkirat.hindsight.agent.Answer
 import dev.harkirat.hindsight.agent.AskAgent
 import dev.harkirat.hindsight.agent.AskEvent
+import dev.harkirat.hindsight.agent.CitationParser
 import dev.harkirat.hindsight.core.SystemClock
 import dev.harkirat.hindsight.core.UuidGenerator
 import dev.harkirat.hindsight.model.AnswerModel
@@ -43,6 +44,10 @@ data class QuestionResult(
     val latencyMillis: Long,
     val firstTokenMillis: Long?,
     val error: String?,
+    /** Per-sentence lexical checks, with the judge's verdicts when a judge ran. */
+    val sentences: List<Grounding.JudgedSentence> = emptyList(),
+    /** The judge's verdict on a cited sentence paired with an unrelated note (should be UNSUPPORTED). */
+    val controlVerdict: Verdict? = null,
 )
 
 data class AnswerScores(
@@ -56,6 +61,13 @@ data class AnswerScores(
     val invalidCitationRate: Double,
     /** Non-abstention answers: fraction of content sentences supported by their citations. */
     val groundedSentenceRate: Double,
+    /** Like [groundedSentenceRate] but by the [SupportJudge], over sentences it gave a clear verdict on; null without a judge. */
+    val judgedGroundedRate: Double?,
+    /** Sentences the judge could not decide (failure or an answer other than yes/no). */
+    val judgeUnclearSentences: Int,
+    /** Negative control: share of mismatched sentence/note pairs the judge rejected; null without a judge. */
+    val judgeControlRejectRate: Double?,
+    val judgeControlCount: Int,
     /** Unanswerable questions where the model correctly said it could not find the answer. */
     val abstentionAccuracy: Double,
     /** Answerable questions where the model wrongly abstained. */
@@ -72,6 +84,8 @@ data class EvalReport(
     val questionCount: Int,
     val embedderId: String,
     val modelName: String,
+    /** The entailment-style judge used for grounding, or null when only the lexical check ran. */
+    val judgeName: String?,
     val retrieval: List<RetrievalScores>,
     val answers: AnswerScores?,
     val results: List<QuestionResult>,
@@ -86,6 +100,8 @@ class EvalRunner(
     private val dataset: EvalDataset,
     private val embedder: EmbeddingProvider,
     private val model: AnswerModel?,
+    /** Optional entailment-style grounding judge; the lexical check always runs. */
+    private val judge: SupportJudge? = null,
 ) {
     suspend fun run(progress: EvalProgress?): EvalReport {
         val problems = dataset.validate()
@@ -118,6 +134,7 @@ class EvalRunner(
             questionCount = dataset.questions.size,
             embedderId = embedder.modelId,
             modelName = model?.modelName ?: "none",
+            judgeName = judge?.judgeName,
             retrieval = retrieval,
             answers = if (results.isEmpty()) null else scoreAnswers(results),
             results = results,
@@ -172,7 +189,14 @@ class EvalRunner(
         val lower = final.text.lowercase().replace('’', '\'')
         val coverage = if (question.facts.isEmpty()) 0.0 else
             question.facts.count { alternatives -> alternatives.any { it.lowercase() in lower } }.toDouble() / question.facts.size
-        val checks = if (final.abstained) emptyList() else Grounding.check(final.text, final.sources)
+        val judge = judge
+        val sentences = when {
+            final.abstained -> emptyList()
+            judge != null -> Grounding.judge(final.text, final.sources, judge)
+            else -> Grounding.check(final.text, final.sources).map { Grounding.JudgedSentence(it, null) }
+        }
+        val checks = sentences.map { it.check }
+        val controlVerdict = if (judge == null) null else controlVerdict(judge, question, sentences, final.citedSources.map { it.noteId })
         return QuestionResult(
             question = question,
             answerText = final.text,
@@ -186,7 +210,24 @@ class EvalRunner(
             latencyMillis = latency,
             firstTokenMillis = firstToken,
             error = null,
+            sentences = sentences,
+            controlVerdict = controlVerdict,
         )
+    }
+
+    /**
+     * Negative control for the judge: the first cited sentence, checked against a note that is
+     * neither relevant to the question nor cited. A judge that says "yes" to everything fails it.
+     */
+    private suspend fun controlVerdict(
+        judge: SupportJudge,
+        question: EvalQuestion,
+        sentences: List<Grounding.JudgedSentence>,
+        citedNoteIds: List<String>,
+    ): Verdict? {
+        val sentence = sentences.firstOrNull { it.check.cited.isNotEmpty() }?.check?.sentence ?: return null
+        val unrelated = dataset.notes.firstOrNull { it.id !in question.relevant && it.id !in citedNoteIds } ?: return null
+        return judge.judge(CitationParser.stripMarkers(sentence), "${unrelated.title}: ${unrelated.body}")
     }
 
     companion object {
@@ -205,12 +246,20 @@ class EvalRunner(
 
         fun mean(values: List<Double>): Double = if (values.isEmpty()) 0.0 else values.sum() / values.size
 
+        val verdicts = answered.flatMap { r -> r.sentences.mapNotNull { it.judged } }
+        val decided = verdicts.filter { it != Verdict.UNCLEAR }
+        val controls = answered.mapNotNull { it.controlVerdict }
+
         return AnswerScores(
             factCoverage = mean(answerable.map { it.factCoverage }),
             citationPrecision = mean(withCitations.map { r -> r.citedNoteIds.count { it in r.question.relevant }.toDouble() / r.citedNoteIds.size }),
             citationRecall = mean(answerable.map { r -> r.question.relevant.count { it in r.citedNoteIds }.toDouble() / r.question.relevant.size }),
             invalidCitationRate = if (answered.isEmpty()) 0.0 else answered.count { it.invalidCitations.isNotEmpty() }.toDouble() / answered.size,
             groundedSentenceRate = answered.sumOf { it.supportedSentences }.toDouble() / answered.sumOf { it.contentSentences }.coerceAtLeast(1),
+            judgedGroundedRate = if (judge == null) null else decided.count { it == Verdict.SUPPORTED }.toDouble() / decided.size.coerceAtLeast(1),
+            judgeUnclearSentences = verdicts.count { it == Verdict.UNCLEAR },
+            judgeControlRejectRate = controls.takeIf { judge != null }?.let { c -> c.count { it == Verdict.UNSUPPORTED }.toDouble() / c.size.coerceAtLeast(1) },
+            judgeControlCount = controls.size,
             abstentionAccuracy = if (unanswerable.isEmpty()) 0.0 else unanswerable.count { it.abstained }.toDouble() / unanswerable.size,
             falseAbstentionRate = if (answerable.isEmpty()) 0.0 else answerable.count { it.abstained }.toDouble() / answerable.size,
             errorCount = results.count { it.error != null },
