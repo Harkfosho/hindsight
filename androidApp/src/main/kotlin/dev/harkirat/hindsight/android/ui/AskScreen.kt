@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -41,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.harkirat.hindsight.HindsightCore
 import dev.harkirat.hindsight.agent.AnswerSegment
 import dev.harkirat.hindsight.agent.Source
+import dev.harkirat.hindsight.android.R
 import dev.harkirat.hindsight.model.ModelAvailability
 import dev.harkirat.hindsight.ui.AskPhase
 import dev.harkirat.hindsight.ui.AskState
@@ -71,10 +73,10 @@ fun AskScreen(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Ask", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.ask_title), style = MaterialTheme.typography.headlineMedium)
         if (!model.isAvailable) {
             Text(
-                "${model.detail} Search still works: you'll see the notes that match.",
+                model.detail + stringResource(R.string.ask_unavailable_suffix),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag(Tags.ASK_UNAVAILABLE),
             )
@@ -82,7 +84,7 @@ fun AskScreen(
         OutlinedTextField(
             value = question,
             onValueChange = { question = it },
-            placeholder = { Text("Ask about your notes") },
+            placeholder = { Text(stringResource(R.string.ask_field_hint)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit(question) }),
@@ -93,8 +95,10 @@ fun AskScreen(
                 onClick = { submit(question) },
                 enabled = question.isNotBlank() && !state.isBusy,
                 modifier = Modifier.testTag(Tags.ASK_SUBMIT),
-            ) { Text("Ask") }
-            if (state.isBusy) OutlinedButton(onClick = core.ask::cancel) { Text("Stop") }
+            ) { Text(stringResource(R.string.ask_submit)) }
+            if (state.isBusy) {
+                OutlinedButton(onClick = core.ask::cancel) { Text(stringResource(R.string.ask_stop)) }
+            }
         }
         AskBody(state, onPick = submit, onOpenNote = onOpenNote)
     }
@@ -105,17 +109,17 @@ private fun AskBody(state: AskState, onPick: (String) -> Unit, onOpenNote: (Stri
     when (state.phase) {
         AskPhase.IDLE -> {
             Text(
-                "Ask a question about your notes. Answers are generated on this device and link to the notes they came from.",
+                stringResource(R.string.ask_idle_hint),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ASK_SUGGESTIONS.forEach { suggestion ->
                 OutlinedButton(onClick = { onPick(suggestion) }, modifier = Modifier.fillMaxWidth()) { Text(suggestion) }
             }
         }
-        AskPhase.SEARCHING -> Busy("Searching your notes…")
+        AskPhase.SEARCHING -> Busy(stringResource(R.string.ask_searching))
         AskPhase.ANSWERING, AskPhase.ANSWERED -> {
             if (state.segments.isEmpty()) {
-                Busy("Writing an answer…")
+                Busy(stringResource(R.string.ask_writing))
             } else {
                 Text(
                     answerText(state.segments, onOpenNote),
@@ -125,19 +129,34 @@ private fun AskBody(state: AskState, onPick: (String) -> Unit, onOpenNote: (Stri
             }
             if (state.phase == AskPhase.ANSWERED) {
                 val shown = state.citedSources.ifEmpty { if (state.abstained) state.sources.distinctBy { it.noteId } else emptyList() }
-                SourceList(if (state.citedSources.isEmpty()) "Notes that might help" else "Sources", shown, onOpenNote)
+                SourceList(
+                    if (state.citedSources.isEmpty()) {
+                        stringResource(R.string.ask_notes_that_might_help)
+                    } else {
+                        stringResource(R.string.ask_sources)
+                    },
+                    shown,
+                    onOpenNote,
+                )
             }
         }
         AskPhase.SEARCH_ONLY -> {
             Text(
-                "Answers aren't available on this device right now. These notes match your question:",
+                stringResource(R.string.ask_search_only),
                 modifier = Modifier.testTag(Tags.ASK_SEARCH_ONLY),
             )
-            if (state.sources.isEmpty()) Text("No notes match.") else SourceList("Matching notes", state.sources, onOpenNote)
+            if (state.sources.isEmpty()) {
+                Text(stringResource(R.string.ask_no_matches))
+            } else {
+                SourceList(stringResource(R.string.ask_matching_notes), state.sources, onOpenNote)
+            }
         }
         AskPhase.FAILED -> {
-            Text(state.errorMessage ?: "Something went wrong.", color = MaterialTheme.colorScheme.error)
-            SourceList("Notes that might help", state.sources, onOpenNote)
+            Text(
+                state.errorMessage ?: stringResource(R.string.ask_failed_generic),
+                color = MaterialTheme.colorScheme.error,
+            )
+            SourceList(stringResource(R.string.ask_notes_that_might_help), state.sources, onOpenNote)
         }
     }
 }

@@ -40,16 +40,14 @@ data class AskConfig(
      * gaps such as "espresso" vs a note that only says "grinder".
      */
     val rewriteOnAbstain: Boolean = true,
-    /** When Apple's guardrails refuse a question, try once more with a neutral "summarize" framing. */
+    /** When on-device guardrails refuse a question, try once more with a neutral "summarize" framing. */
     val rephraseOnGuardrail: Boolean = true,
 )
 
 /**
- * The agent loop: retrieve, prompt, stream, let the model call tools, then check citations.
- *
- * Retrieval runs *before* the model so a small on-device model always starts with evidence; the
- * tools let it search again or read a whole note. The platform model drives tool calls natively,
- * but every tool executes here, so the [CitationTracker] sees every passage the model was shown.
+ * Retrieve, prompt, stream, optionally retry, then check citations.
+ * Retrieval runs first so a small on-device model always starts with evidence; tools execute here
+ * so [CitationTracker] sees every passage the model was shown.
  */
 class AskAgent(
     private val library: NoteLibrary,

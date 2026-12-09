@@ -28,8 +28,8 @@
 | Correct abstention (unanswerable) | 100% |
 | False abstention (answerable) | 65% |
 | Errors | 0 |
-| Latency mean / p95 | 3 ms / 5 ms |
-| Time to first token (mean) | 5 ms |
+| Latency mean / p95 | 1 ms / 1 ms |
+| Time to first token (mean) | 2 ms |
 
 ## Per question
 
@@ -39,7 +39,7 @@
 | q02 | lookup | 0% | - | 0 | yes | I couldn't find that in your notes. |
 | q03 | lookup | 100% | n04, n02 | 0 | no | Follow up in four weeks if the pain comes back [1]. Booked Coastline Movers for October 31 with an 8am arrival window [2]. |
 | q04 | lookup | 50% | n04 | 0 | no | The physio said the knee pain is IT band tightness, not a joint problem [1]. |
-| q05 | lookup | 100% | n03, n05 | 0 | no | The race is the Bay Trail Half on December 13 [1]. Everyone liked the first half more than the ending, and Priya thought the sister's letters were the best part |
+| q05 | lookup | 100% | n03, n05 | 0 | no | The race is the Bay Trail Half on December 13 [1]. Everyone liked the first half more than the ending, and Priya thought the sister's letters were the best par… |
 | q06 | lookup | 100% | n23 | 0 | no | I'm turning it down: the offline sync project is the growth I want, and Dana's support matters more right now [2]. |
 | q07 | paraphrase | 0% | - | 0 | yes | I couldn't find that in your notes. |
 | q08 | paraphrase | 0% | - | 0 | yes | I couldn't find that in your notes. |
@@ -61,7 +61,7 @@
 | q24 | lookup | 0% | n18 | 0 | no | Idea for a podcast: short interviews with people who changed careers after 35 [1]. |
 | q25 | multi-note | 0% | - | 0 | yes | I couldn't find that in your notes. |
 | q26 | multi-note | 0% | n23 | 0 | no | I'm turning it down: the offline sync project is the growth I want, and Dana's support matters more right now [2]. |
-| q27 | decision | 100% | n15, n21 | 0 | no | The Cherokee Purple split after the heat wave, so next year I'll mulch more and water deeper but less often [1]. Rabies booster is done; the next one is due in  |
+| q27 | decision | 100% | n15, n21 | 0 | no | The Cherokee Purple split after the heat wave, so next year I'll mulch more and water deeper but less often [1]. Rabies booster is done; the next one is due in… |
 | q28 | lookup | 0% | - | 0 | yes | I couldn't find that in your notes. |
 | q29 | unanswerable | - | - | 0 | yes | I couldn't find that in your notes. |
 | q30 | unanswerable | - | - | 0 | yes | I couldn't find that in your notes. |

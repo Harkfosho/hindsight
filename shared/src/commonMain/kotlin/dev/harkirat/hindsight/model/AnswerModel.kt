@@ -8,10 +8,12 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 
 /*
- * The language-model seam. Foundation Models is a Swift-only API, so the platform implements these
- * interfaces in Swift and injects them into the shared core. The Swift -> Kotlin direction uses plain
- * callbacks (no suspend functions, no Flows) because those are what Kotlin/Native exports cleanly as
- * Objective-C protocols; [responses] adapts them into a Flow on the Kotlin side.
+ * The language-model seam. Each platform injects an [AnswerModel] (Foundation Models on Apple,
+ * Gemini Nano on Android). Apple implementations use plain callbacks so Kotlin/Native exports them
+ * as Objective-C protocols; [responses] adapts those callbacks into a Flow on the Kotlin side.
+ *
+ * [AvailabilityStatus.APPLE_INTELLIGENCE_NOT_ENABLED] means the system on-device AI setting is off
+ * (Apple Intelligence on iOS; the closest Android mapping uses [MODEL_NOT_READY] / [UNAVAILABLE]).
  */
 
 enum class AvailabilityStatus {

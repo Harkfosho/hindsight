@@ -2,6 +2,10 @@ package dev.harkirat.hindsight.android.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -19,8 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import android.os.Build
 import dev.harkirat.hindsight.android.AppEnvironment
+import dev.harkirat.hindsight.android.R
 
 /** Where the app is. Stored as a string so it survives rotation and process death. */
 sealed interface Route {
@@ -67,15 +73,20 @@ fun HindsightApp(environment: AppEnvironment) {
                         NavigationBarItem(
                             selected = route == Route.Notes,
                             onClick = { go(Route.Notes) },
-                            icon = { Text("✎") },
-                            label = { Text("Notes") },
+                            icon = { Icon(Icons.Filled.EditNote, contentDescription = stringResource(R.string.tab_notes)) },
+                            label = { Text(stringResource(R.string.tab_notes)) },
                             modifier = Modifier.testTag(Tags.TAB_NOTES),
                         )
                         NavigationBarItem(
                             selected = route == Route.Ask,
                             onClick = { go(Route.Ask) },
-                            icon = { Text("?") },
-                            label = { Text("Ask") },
+                            icon = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.HelpOutline,
+                                    contentDescription = stringResource(R.string.tab_ask),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_ask)) },
                             modifier = Modifier.testTag(Tags.TAB_ASK),
                         )
                     }

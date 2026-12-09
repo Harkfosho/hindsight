@@ -16,7 +16,7 @@ interface SupportJudge {
     suspend fun judge(statement: String, evidence: String): Verdict
 }
 
-/** A [SupportJudge] that asks an [AnswerModel] (Apple's on-device model in the macOS eval) yes or no. */
+/** A [SupportJudge] that asks an [AnswerModel] yes or no (used with the on-device model in the macOS eval). */
 class ModelSupportJudge(private val model: AnswerModel) : SupportJudge {
     override val judgeName: String = "${model.modelName} (yes/no judge)"
 

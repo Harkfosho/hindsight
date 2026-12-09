@@ -58,7 +58,7 @@ object ReportFormatter {
                 disagreements.forEach { (id, s) ->
                     val lexical = if (s.check.supported) "supported" else "unsupported (${pct(s.check.support)} overlap)"
                     val judged = s.judged?.name?.lowercase().orEmpty()
-                    val sentence = s.check.sentence.replace('\n', ' ').replace("|", "\\|").take(160)
+                    val sentence = cell(s.check.sentence)
                     appendLine("| $id | $lexical | $judged | $sentence |")
                 }
             }
@@ -69,10 +69,27 @@ object ReportFormatter {
         appendLine("| Id | Category | Facts | Cited | Tool calls | Abstained | Answer |")
         appendLine("|---|---|---|---|---|---|---|")
         report.results.forEach { r ->
-            val answer = (r.error ?: r.answerText).replace('\n', ' ').replace("|", "\\|").take(160)
+            val answer = cell(displayAnswer(r.error, r.answerText))
             val cited = r.citedNoteIds.joinToString(", ").ifEmpty { "-" }
             val facts = if (r.question.answerable) pct(r.factCoverage) else "-"
             appendLine("| ${r.question.id} | ${r.question.category} | $facts | $cited | ${r.toolCalls} | ${if (r.abstained) "yes" else "no"} | $answer |")
+        }
+    }
+
+    /** Table cell text: escape pipes, flatten newlines, truncate with an ellipsis. */
+    private fun cell(text: String, limit: Int = 160): String {
+        val flat = text.replace('\n', ' ').replace("|", "\\|")
+        if (flat.length <= limit) return flat
+        return flat.take(limit - 1).trimEnd() + "…"
+    }
+
+    /** Prefer a short human label over raw error-kind prefixes in the answer column. */
+    private fun displayAnswer(error: String?, answerText: String): String {
+        val raw = error ?: answerText
+        return when {
+            raw.startsWith("GUARDRAIL_VIOLATION:") ->
+                "Declined by on-device guardrails. Try rephrasing the question."
+            else -> raw
         }
     }
 

@@ -1,4 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hindsight</string>
+    <string name="tab_notes">Notes</string>
+    <string name="tab_ask">Ask</string>
+    <string name="notes_title">Notes</string>
+    <string name="notes_search_hint">Filter notes</string>
+    <string name="notes_empty_title">No Notes Yet</string>
+    <string name="notes_empty_body">Write notes or journal entries, then ask questions about them on the Ask tab. Everything stays on this device.</string>
+    <string name="notes_new">New Note</string>
+    <string name="notes_add_samples">Add Sample Notes</string>
+    <string name="notes_no_matches">No notes match \"%1$s\".</string>
+    <string name="notes_samples_failed">Couldn\'t add the sample notes.</string>
+    <string name="ask_title">Ask</string>
+    <string name="ask_field_hint">Ask about your notes</string>
+    <string name="ask_submit">Ask</string>
+    <string name="ask_stop">Stop</string>
+    <string name="ask_idle_hint">Ask a question about your notes. Answers are generated on this device and link to the notes they came from.</string>
+    <string name="ask_unavailable_suffix"> Search still works: you\'ll see the notes that match.</string>
+    <string name="ask_searching">Searching your notes…</string>
+    <string name="ask_writing">Writing…</string>
+    <string name="ask_search_only">Answers aren\'t available on this device right now. These notes match your question:</string>
+    <string name="ask_no_matches">No notes match.</string>
+    <string name="ask_failed_generic">Something went wrong.</string>
+    <string name="ask_sources">Sources</string>
+    <string name="ask_notes_that_might_help">Notes that might help</string>
+    <string name="ask_matching_notes">Matching notes</string>
+    <string name="editor_new">New Note</string>
+    <string name="editor_edit">Edit Note</string>
+    <string name="editor_back">Back</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_delete">Delete</string>
+    <string name="editor_title">Title</string>
+    <string name="editor_body">Note</string>
+    <string name="editor_save_failed">Couldn\'t save the note.</string>
+    <string name="editor_delete_failed">Couldn\'t delete the note.</string>
+    <string name="editor_discard_title">Discard changes?</string>
+    <string name="editor_discard">Discard</string>
+    <string name="editor_keep_editing">Keep editing</string>
 </resources>

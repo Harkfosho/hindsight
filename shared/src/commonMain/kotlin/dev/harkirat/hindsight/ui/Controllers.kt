@@ -22,8 +22,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /*
- * Shared, platform-neutral screen state. Each controller exposes one StateFlow the native UI renders
- * (SwiftUI today, Compose later) and plain methods for user intents. No platform types leak in.
+ * Shared, platform-neutral screen state. Each controller exposes one StateFlow the native UI
+ * (SwiftUI or Compose) renders, plus plain methods for user intents. No platform types leak in.
  */
 
 data class NoteRow(val id: String, val title: String, val preview: String, val updatedAt: Long)
@@ -141,7 +141,7 @@ class AskController(
 
     companion object {
         const val GUARDRAIL_MESSAGE: String =
-            "Apple's on-device model declined to answer this one. Try rephrasing the question."
+            "The on-device model declined to answer this one. Try rephrasing the question."
 
         /** User-facing text for a failed answer. */
         fun message(error: ModelError): String = when (error.kind) {

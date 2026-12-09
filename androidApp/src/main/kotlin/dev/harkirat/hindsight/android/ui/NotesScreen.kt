@@ -26,11 +26,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.harkirat.hindsight.HindsightCore
+import dev.harkirat.hindsight.android.R
 import dev.harkirat.hindsight.ui.NoteRow
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -43,15 +45,20 @@ fun NotesScreen(core: HindsightCore, onOpen: (String) -> Unit, onNew: () -> Unit
     val state by core.notesList.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
+    val samplesFailed = stringResource(R.string.notes_samples_failed)
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Text("Notes", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp))
+            Text(
+                stringResource(R.string.notes_title),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(16.dp),
+            )
             if (!state.isEmpty) {
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = core.notesList::setQuery,
-                    placeholder = { Text("Search notes") },
+                    placeholder = { Text(stringResource(R.string.notes_search_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(Tags.NOTES_SEARCH),
                 )
@@ -66,13 +73,13 @@ fun NotesScreen(core: HindsightCore, onOpen: (String) -> Unit, onNew: () -> Unit
                                 core.addSampleNotes()
                             } catch (e: Exception) {
                                 Log.e("Hindsight", "Adding sample notes failed", e)
-                                error = "Couldn't add the sample notes."
+                                error = samplesFailed
                             }
                         }
                     },
                 )
                 state.hasNoMatches -> Text(
-                    "No notes match \"${state.query}\".",
+                    stringResource(R.string.notes_no_matches, state.query),
                     modifier = Modifier.fillMaxWidth().padding(32.dp),
                     textAlign = TextAlign.Center,
                 )
@@ -88,7 +95,7 @@ fun NotesScreen(core: HindsightCore, onOpen: (String) -> Unit, onNew: () -> Unit
             ExtendedFloatingActionButton(
                 onClick = onNew,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag(Tags.NOTES_NEW),
-            ) { Text("New note") }
+            ) { Text(stringResource(R.string.notes_new)) }
         }
     }
 }
@@ -100,14 +107,18 @@ private fun EmptyNotes(onNew: () -> Unit, onAddSamples: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("No notes yet", style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.notes_empty_title), style = MaterialTheme.typography.titleLarge)
         Text(
-            "Write notes or journal entries, then ask questions about them on the Ask tab. Everything stays on this device.",
+            stringResource(R.string.notes_empty_body),
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(onClick = onNew, modifier = Modifier.testTag(Tags.NOTES_NEW)) { Text("New note") }
-        OutlinedButton(onClick = onAddSamples, modifier = Modifier.testTag(Tags.NOTES_ADD_SAMPLES)) { Text("Add sample notes") }
+        Button(onClick = onNew, modifier = Modifier.testTag(Tags.NOTES_NEW)) {
+            Text(stringResource(R.string.notes_new))
+        }
+        OutlinedButton(onClick = onAddSamples, modifier = Modifier.testTag(Tags.NOTES_ADD_SAMPLES)) {
+            Text(stringResource(R.string.notes_add_samples))
+        }
     }
 }
 

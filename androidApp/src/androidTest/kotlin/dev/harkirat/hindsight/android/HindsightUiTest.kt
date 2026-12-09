@@ -47,7 +47,7 @@ class HindsightUiTest {
     @Test
     fun emptyLibraryOffersSampleNotes() {
         launch(seed = false)
-        compose.onNodeWithText("No notes yet").assertIsDisplayed()
+        compose.onNodeWithText("No Notes Yet").assertIsDisplayed()
         compose.onNodeWithTag(Tags.NOTES_ADD_SAMPLES).performClick()
         waitFor(Tags.NOTE_ROW)
     }

@@ -91,11 +91,7 @@ data class EvalReport(
     val results: List<QuestionResult>,
 )
 
-/**
- * Runs the dataset end to end through the same NoteLibrary and AskAgent the app uses. The platform
- * decides which embedder and model to inject: fakes on the JVM in CI, Apple's on-device models from
- * the macOS eval CLI.
- */
+/** Runs the dataset through the same [NoteLibrary] and [AskAgent] the apps use. */
 class EvalRunner(
     private val dataset: EvalDataset,
     private val embedder: EmbeddingProvider,
