@@ -5,11 +5,19 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sqldelight)
     alias(libs.plugins.skie)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
 }
 
 kotlin {
     jvmToolchain(21)
     jvm()
+
+    // Android: the shared core as an Android library for androidApp (Compose UI + Gemini Nano).
+    android {
+        namespace = "dev.harkirat.hindsight.shared"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+    }
 
     // Apple targets: the iOS app (device + Apple-silicon simulator) and the macOS eval CLI.
     val xcframework = XCFramework("Shared")
@@ -42,6 +50,9 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.sqldelight.sqlite.driver)
+        }
+        androidMain.dependencies {
+            implementation(libs.sqldelight.android.driver)
         }
         appleMain.dependencies {
             implementation(libs.sqldelight.native.driver)

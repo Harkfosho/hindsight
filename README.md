@@ -2,7 +2,7 @@
 
 **Ask your notes, privately.** Write notes or journal entries, then ask questions in plain language ("What did I decide about the move?"). Hindsight searches your entries on the device, streams an answer from Apple's on-device model, and links every claim to the note it came from. Nothing leaves the device.
 
-Built with **Kotlin Multiplatform**: the notes domain, search, agent loop, citation checking, screen state and evaluation suite are shared Kotlin; the UI is native **SwiftUI**, and Apple's **Foundation Models** and **NaturalLanguage** frameworks are plugged in behind Kotlin interfaces.
+Built with **Kotlin Multiplatform**: the notes domain, search, agent loop, citation checking, screen state and evaluation suite are shared Kotlin; the UI is native **SwiftUI**, and Apple's **Foundation Models** and **NaturalLanguage** frameworks are plugged in behind Kotlin interfaces. An [Android app](#android) renders the same shared core in **Jetpack Compose**, with Google's **Gemini Nano** (ML Kit GenAI Prompt API) as its on-device model.
 
 | Ask, with a cited answer | Tap a citation | Notes | Apple Intelligence off |
 |---|---|---|---|
@@ -71,9 +71,10 @@ flowchart TB
 ### Repository layout
 
 ```
-shared/        Kotlin Multiplatform core (commonMain, appleMain, jvmMain) + tests
+shared/        Kotlin Multiplatform core (commonMain, appleMain, androidMain, jvmMain) + tests
 apple/         Swift package: Foundation Models + NaturalLanguage adapters, eval CLI, tests
 iosApp/        SwiftUI app (hand-written Xcode project, folder-synced groups), unit + UI tests
+androidApp/    Jetpack Compose app, Gemini Nano adapter, unit + emulator UI tests
 eval/          dataset.json and the latest reports in eval/results/
 scripts/       build-shared.sh: builds Shared.xcframework and copies it into apple/
 ```
@@ -141,6 +142,9 @@ What the numbers say:
 | iOS unit + UI tests (baseline model, in-memory store) | ✅ | |
 | Eval with the real on-device model (`hindsight-eval --model apple`) | ❌ | ✅ (Apple silicon, macOS 26+, Apple Intelligence on) |
 | Running the app with real answers in the simulator | ❌ | ✅ |
+| Android: APK build + unit tests | ✅ | |
+| Android: Compose UI tests (emulator, extractive model) | ❌ (local) | |
+| Android: real answers from Gemini Nano | ❌ | needs a supported Android phone instead |
 
 CI virtual machines don't have Apple Intelligence, so real-model numbers come from running the CLI locally and committing the report.
 
@@ -153,7 +157,7 @@ CI virtual machines don't have Apple Intelligence, so real-model numbers come fr
 - **Brute-force vector search.** A personal corpus is thousands of chunks at most; a linear scan takes milliseconds and has no index to keep in sync.
 - **Hybrid retrieval with weighted reciprocal-rank fusion.** BM25 and cosine scores aren't comparable, so ranks are fused instead of scores. Plain RRF hurt recall@1 with `NLEmbedding`, so the semantic ranker is down-weighted. One weight is tuned on a small dataset, and the sweep in every report keeps that choice easy to re-check.
 - **Two grounding checks.** The lexical check is cheap and deterministic, so it runs in CI, but it can mark a faithful paraphrase as unsupported. The real-model eval adds an on-device yes/no judge, which handles paraphrase, plus a negative control so a judge that always says yes would show up. It's left out of CI because the model isn't deterministic and CI machines don't have it.
-- **Dependencies kept small**: coroutines, SQLDelight, kotlinx-serialization and SKIE on the Kotlin side; no third-party Swift packages.
+- **Dependencies kept small**: coroutines, SQLDelight, kotlinx-serialization and SKIE on the Kotlin side; no third-party Swift packages. Android adds only Jetpack (Compose, Activity, Lifecycle) and ML Kit's GenAI Prompt API.
 
 ## Running it
 
@@ -217,14 +221,31 @@ Signing and upload need your Apple Developer account:
 
 `UNSIGNED=1 scripts/archive-testflight.sh` checks that a Release archive builds without any account.
 
-## Roadmap: Android (future work)
+## Android
 
-An Android app is planned as the next milestone; it does not exist yet. The shared core was built for it: nothing in `shared/commonMain` uses Apple APIs, and the JVM target already runs the tests and the eval. The work would be:
+`androidApp/` is a Jetpack Compose app on the same shared core: the Notes, editor and Ask screens render the shared `NotesListController`, `NoteDraft` and `AskController` state, and storage is the same SQLDelight schema through the Android driver (`shared/src/androidMain`).
 
-- An `androidTarget` in the shared module and an Android SQLDelight driver.
-- `AnswerModel` and `EmbeddingProvider` implementations backed by an on-device Android model, with a Kotlin-driven tool loop where the platform model has no native tool calling.
-- Jetpack Compose screens that render the same shared controllers.
-- The same eval suite run against the Android model, reported next to the Apple numbers.
+- **Model**: `GeminiNanoAnswerModel` implements the shared `AnswerModel` with ML Kit's GenAI Prompt API (Gemini Nano through Android's AICore). It streams answers, checks status at startup, downloads the model when it is downloadable, and maps ML Kit error codes onto the shared error kinds (an oversized request becomes `CONTEXT_WINDOW_EXCEEDED`, so the agent's retry with fewer sources works the same as on iOS).
+- **Fallback**: on phones without Gemini Nano (and on the emulator), Ask explains why and shows matching notes, like the iOS search-only mode.
+- **Embeddings**: the shared `HashingEmbedder`. Android has no built-in sentence embedder like `NLEmbedding`, and retrieval leans on BM25 anyway (semantic weight 0.1).
+- **No model tool calls**: ML Kit's function calling is experimental and limited to Gemini Nano 4, so tools aren't passed. The agent's own keyword retry still runs a second search.
+- **Not yet measured**: Gemini Nano needs a supported phone (for example Pixel 9 or later) and doesn't run on the emulator, so the adapter is covered by unit tests of its mappings, not by a real-model eval. Running the eval against Gemini Nano is the next step.
+
+**Requirements**: JDK 21 and the Android SDK (Gradle downloads the compile SDK it needs). Point Gradle at the SDK with `sdk.dir=…` in `local.properties` or `ANDROID_HOME`.
+
+```bash
+./gradlew :androidApp:installDebug
+```
+
+```bash
+./gradlew :androidApp:testDebugUnitTest
+```
+
+Compose UI tests (in-memory store, extractive model; needs a running emulator or device):
+
+```bash
+./gradlew :androidApp:connectedDebugAndroidTest
+```
 
 ## License
 
