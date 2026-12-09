@@ -1,30 +1,30 @@
 # Hindsight
 
-**Ask your notes, privately.** Write notes or journal entries, then ask questions in plain language ("What did I decide about the move?"). Hindsight searches your entries on the device, streams an answer from the on-device model, and links every claim to the note it came from. Nothing leaves the device.
+**Ask your notes, privately.** Write notes or journal entries, then ask questions in plain language ("What did I decide about the move?"). Hindsight searches on device, streams an answer from the on-device model, and links every claim to the note it came from. Nothing leaves the device.
 
-Built with **Kotlin Multiplatform**: notes, search, the agent loop, citation checking, screen state and the evaluation suite are shared Kotlin. **iOS** uses native **SwiftUI** with Apple's **Foundation Models** and **NaturalLanguage**. **Android** uses **Jetpack Compose** with Google's **Gemini Nano** (ML Kit GenAI Prompt API).
+**Kotlin Multiplatform** core (notes, hybrid search, agent loop, citations, eval). Native UIs: **SwiftUI** + Apple Foundation Models on iOS; **Jetpack Compose** + Gemini Nano on Android.
 
-| iOS Ask | iOS citation | iOS Notes | iOS fallback |
+| iOS Ask | Android Ask | iOS Notes | Android Notes |
 |---|---|---|---|
-| ![Ask screen with a streamed, cited answer](docs/screenshots/ask-light.png) | ![The cited note opened from the answer, dark mode](docs/screenshots/note-dark.png) | ![Notes list](docs/screenshots/notes-light.png) | ![Search-only fallback](docs/screenshots/fallback-light.png) |
+| ![iOS Ask with a cited answer](docs/screenshots/ask-light.png) | ![Android Ask with a cited answer](docs/screenshots/android-ask-answer.png) | ![iOS notes list](docs/screenshots/notes-light.png) | ![Android notes list](docs/screenshots/android-notes.png) |
 
-| Android Notes | Android Ask |
+| iOS fallback | Android fallback |
 |---|---|
-| ![Android notes list](docs/screenshots/android-notes.png) | ![Android Ask when Gemini Nano is unavailable](docs/screenshots/android-ask.png) |
+| ![iOS search-only fallback](docs/screenshots/fallback-light.png) | ![Android Ask when Gemini Nano is unavailable](docs/screenshots/android-ask-fallback.png) |
 
-iOS answer screenshots use the real on-device model in the iOS 27 simulator (Apple-silicon Mac, Apple Intelligence on). Android screenshots are from the emulator; Gemini Nano is unavailable there, so Ask shows the on-device fallback message.
+iOS answer screenshots use Apple’s on-device model in the iOS 27 simulator. Android answer screenshots use the deterministic extractive baseline in UI tests (Gemini Nano needs a supported phone).
 
 ## Features
 
-- **Notes**: create, edit, filter and delete; stored in SQLite on the device.
-- **Ask**: hybrid search (BM25 + embeddings) feeds numbered passages to the on-device model; answers stream with `[n]` citation links.
-- **Retry on abstention**: if the model can't find an answer, the agent asks for related keywords, searches again, and answers once more.
-- **Citation checks**: invented source numbers are dropped; refusals and "I don't know" are shown clearly, with matching notes still listed.
-- **Fallback**: if the on-device model is off, unsupported or still downloading, Ask explains why and shows matching notes instead.
+- **Notes** in on-device SQLite — create, edit, filter, delete
+- **Ask** with hybrid search (BM25 + embeddings) and streaming `[n]` citation links
+- **Retry on abstention** — keyword rewrite, second search, one more answer
+- **Citation checks** — invented sources dropped; clear refusals and “I don’t know”
+- **Fallback** when the on-device model is off or unavailable — matching notes still shown
 
 ## Architecture
 
-Shared Kotlin core, native UIs, platform models behind interfaces. Details and trade-offs: [`docs/architecture.md`](docs/architecture.md).
+Shared Kotlin core, native UIs, platform models behind interfaces. Details: [`docs/architecture.md`](docs/architecture.md).
 
 ```mermaid
 flowchart TB
@@ -49,100 +49,53 @@ flowchart TB
 ```
 
 ```
-shared/        Kotlin Multiplatform core + tests
-apple/         Foundation Models + NaturalLanguage adapters, eval CLI
-iosApp/        SwiftUI app
-androidApp/    Jetpack Compose app + Gemini Nano adapter
-eval/          dataset and committed reports
-docs/          architecture, evaluation, screenshots
+shared/     KMP core + tests
+apple/      Foundation Models + NL adapters, eval CLI
+iosApp/     SwiftUI
+androidApp/ Compose + Gemini Nano
+eval/       dataset + reports
+docs/       architecture, evaluation, screenshots
 ```
 
 ## Privacy
 
-- Notes, embeddings and answers stay on the device. No accounts, analytics or cloud sync. The Android app declares no `INTERNET` permission.
-- **iOS**: embeddings from `NLEmbedding`; answers from `SystemLanguageModel` (Apple Foundation Models).
-- **Android**: embeddings from the shared hashing embedder; answers from Gemini Nano via AICore when the device supports it.
-- The model sees only passages retrieved for the current question, in a fresh session each time.
+Notes, embeddings, and answers stay on device — no accounts, analytics, or cloud sync. Android declares no `INTERNET` permission.
+
+- **iOS:** `NLEmbedding` + `SystemLanguageModel`
+- **Android:** hashing embedder + Gemini Nano via AICore when supported
 
 ## Evaluation
 
-Fixed dataset ([`eval/dataset.json`](eval/dataset.json): 30 notes, 37 questions) through the same `NoteLibrary` and `AskAgent` the apps use. Full metrics, fusion notes and judge analysis: [`docs/evaluation.md`](docs/evaluation.md). Per-question tables: [`eval/results/`](eval/results/).
+Same `NoteLibrary` / `AskAgent` as the apps, on [`eval/dataset.json`](eval/dataset.json) (30 notes, 37 questions). Full write-up: [`docs/evaluation.md`](docs/evaluation.md). Tables: [`eval/results/`](eval/results/).
 
-| | CI fakes | Real on-device (Apple) |
+| | CI fakes | Apple on-device |
 |---|---|---|
-| Embedder | hashing baseline | `NLEmbedding` sentence (512-d) |
-| Answer model | extractive baseline | Apple Foundation Models |
-| Recall@5 lexical / semantic / **hybrid** | 84% / 82% / **90%** | 84% / 48% / **87%** |
-| Recall@1 hybrid | 65% | 68% |
-| MRR hybrid | 0.78 | 0.79 |
+| Recall@5 hybrid | **90%** | **87%** |
 | Fact coverage | 26% | **90%** |
 | Citation precision / recall | 68% / 29% | **100% / 93%** |
-| Grounded sentences (lexical) | 100% | 90% |
-| Grounded sentences (judge) | n/a | 90% |
-| Answers with an invalid citation | 0% | **0%** |
-| Correct abstention (6 unanswerable) | 100% | **100%** |
-| False abstention (answerable) | 65% | 7% |
+| Invalid citations | 0% | **0%** |
+| Correct abstention (6) | 100% | **100%** |
+| False abstention | 65% | 7% |
 
-The real-model column is Apple Foundation Models (run 2026-12-07). Gemini Nano is covered by mapping unit tests; a full Nano eval needs a supported phone and is not in these reports.
+Apple column: Foundation Models, 2026-12-07. Gemini Nano is covered by mapping unit tests, not this table.
 
-## Running
+## Develop
 
-**iOS** — Xcode 27, iOS 27 simulator, JDK 21, Apple-silicon Mac. Real answers need macOS 26+ with Apple Intelligence on.
+**iOS** (Xcode 27, JDK 21, Apple silicon; real answers need Apple Intelligence):
 
 ```bash
-scripts/build-shared.sh
-open iosApp/Hindsight.xcodeproj
+scripts/build-shared.sh && open iosApp/Hindsight.xcodeproj
 ```
 
-Run the **Hindsight** scheme. On first launch, tap **Add Sample Notes**. Launch args: `-ui-testing`, `-model-unavailable`, `-empty`.
-
-**Android** — JDK 21 and the Android SDK (`sdk.dir` in `local.properties` or `ANDROID_HOME`).
+**Android** (JDK 21, Android SDK):
 
 ```bash
 ./gradlew :androidApp:installDebug
 ```
 
-For deterministic UI tests / screenshots (in-memory store, extractive model, sample notes), start with extras:
+**Tests:** `./gradlew :shared:jvmTest :shared:runEval :androidApp:testDebugUnitTest` · `cd apple && swift test` · iOS / Compose UI tests as in CI. Real Apple eval: `cd apple && swift run -c release hindsight-eval --embedder nl --model apple --out ../eval/results/macos-apple-on-device.md`.
 
-```bash
-adb shell am start -n dev.harkirat.hindsight/.android.MainActivity \
-  --ez ui-testing true --ez model-unavailable true
-```
-
-Pass `--ez empty true` to skip seeding notes.
-
-## Tests
-
-```bash
-./gradlew :shared:jvmTest
-./gradlew :shared:runEval
-./gradlew :androidApp:testDebugUnitTest
-cd apple && swift test
-```
-
-```bash
-cd iosApp && xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0'
-```
-
-```bash
-./gradlew :androidApp:connectedDebugAndroidTest
-```
-
-Real Apple on-device eval:
-
-```bash
-cd apple && swift run -c release hindsight-eval --embedder nl --model apple --out ../eval/results/macos-apple-on-device.md
-```
-
-## TestFlight
-
-Privacy manifest, export-compliance flag and a 1024-px icon are in place. To archive:
-
-```bash
-DEVELOPMENT_TEAM=<your team ID> scripts/archive-testflight.sh
-```
-
-Bundle ID defaults to `dev.harkirat.Hindsight`. `UNSIGNED=1 scripts/archive-testflight.sh` checks a Release archive without an account.
+**TestFlight:** `DEVELOPMENT_TEAM=<id> scripts/archive-testflight.sh` (bundle ID `dev.harkirat.Hindsight`). `UNSIGNED=1` checks a Release archive without an account.
 
 ## License
 
