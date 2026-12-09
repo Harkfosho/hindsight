@@ -1,0 +1,61 @@
+package dev.harkirat.hindsight.android
+
+import android.content.Context
+import dev.harkirat.hindsight.AndroidStores
+import dev.harkirat.hindsight.HindsightCore
+import dev.harkirat.hindsight.agent.AskConfig
+import dev.harkirat.hindsight.android.model.GeminiNanoAnswerModel
+import dev.harkirat.hindsight.model.AnswerModel
+import dev.harkirat.hindsight.model.ModelAvailability
+import dev.harkirat.hindsight.notes.NoteStore
+import dev.harkirat.hindsight.retrieval.HashingEmbedder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The Android composition root: the shared core with Android's store and model injected.
+ *
+ * Embeddings use the shared [HashingEmbedder]: Android has no built-in sentence embedder to match
+ * Apple's NLEmbedding, and retrieval is weighted toward BM25 anyway (semantic weight 0.1).
+ */
+class AppEnvironment(
+    store: NoteStore,
+    model: AnswerModel,
+    /** What the Ask screen shows about the model, kept current while it downloads. */
+    val availability: StateFlow<ModelAvailability>,
+    /** Runs once at startup, e.g. to check for and download Gemini Nano. */
+    private val prepareModel: suspend () -> Unit = {},
+) {
+    val core: HindsightCore = HindsightCore(
+        store = store,
+        embedder = HashingEmbedder(dimension = EMBEDDING_DIMENSION),
+        model = model,
+        askConfig = AskConfig(),
+    )
+
+    suspend fun start() {
+        core.load()
+        prepareModel()
+    }
+
+    companion object {
+        private const val EMBEDDING_DIMENSION: Int = 256
+        private const val DATABASE_FILE: String = "hindsight.db"
+
+        /** The real app: SQLite on disk and Gemini Nano. */
+        fun production(context: Context, scope: CoroutineScope): AppEnvironment {
+            val model = GeminiNanoAnswerModel(scope)
+            return AppEnvironment(
+                store = AndroidStores.persistent(context, DATABASE_FILE),
+                model = model,
+                availability = model.availabilityState,
+                prepareModel = { model.refreshAvailability() },
+            )
+        }
+
+        /** An in-memory graph with a fixed model, for UI tests and previews. */
+        fun inMemory(model: AnswerModel): AppEnvironment =
+            AppEnvironment(AndroidStores.inMemory(), model, MutableStateFlow(model.availability()))
+    }
+}

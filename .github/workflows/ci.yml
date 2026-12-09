@@ -32,6 +32,26 @@ jobs:
             shared/build/reports/tests/jvmTest
             eval/results/ci-fakes.md
 
+  android:
+    name: Android (app build + unit tests)
+    # GitHub's Ubuntu image ships the Android SDK; Gradle fetches the compile SDK it needs.
+    # Emulator UI tests run locally (see README): hosted emulators are slow and flaky.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build the debug APK, UI test APK and run unit tests
+        run: ./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :androidApp:testDebugUnitTest --console=plain
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-reports
+          path: androidApp/build/reports/tests/testDebugUnitTest
+
   apple:
     name: Apple (Swift package + iOS app)
     # GitHub's Xcode 27 image (macOS 27, Apple silicon); macos-26 only ships Xcode 26.
