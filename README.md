@@ -197,6 +197,26 @@ cd apple && swift run -c release hindsight-eval --embedder nl --model apple --ou
 
 `hindsight-eval` also accepts `--embedder hashing` and `--model extractive|none` to mix real and fake components.
 
+## TestFlight builds
+
+The project is set up for App Store Connect:
+- a privacy manifest (`iosApp/Hindsight/PrivacyInfo.xcprivacy`): no tracking, no collected data, and the one required-reason API the binary links (file metadata, for the SQLite store);
+- the export-compliance flag (no non-exempt encryption);
+- an opaque 1024-px icon.
+
+Signing and upload need your Apple Developer account:
+
+1. In App Store Connect, create the app with bundle ID `dev.harkirat.Hindsight`, or change `PRODUCT_BUNDLE_IDENTIFIER` to one you own.
+2. Archive and export a signed `.ipa`. The build number defaults to a UTC timestamp.
+
+   ```bash
+   DEVELOPMENT_TEAM=<your team ID> scripts/archive-testflight.sh
+   ```
+
+3. Upload `build/testflight/export/Hindsight.ipa` with Xcode's Organizer or the Transporter app, then add testers in TestFlight.
+
+`UNSIGNED=1 scripts/archive-testflight.sh` checks that a Release archive builds without any account.
+
 ## Roadmap: Android (future work)
 
 An Android app is planned as the next milestone; it does not exist yet. The shared core was built for it: nothing in `shared/commonMain` uses Apple APIs, and the JVM target already runs the tests and the eval. The work would be:
