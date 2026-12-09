@@ -4,12 +4,14 @@ import Shared
 
 // Runs the shared evaluation suite on macOS with Apple's on-device models (or the fakes, for comparison).
 //
-// Usage: hindsight-eval [--dataset PATH] [--embedder nl|hashing] [--model apple|extractive|none] [--out PATH]
+// Usage: hindsight-eval [--dataset PATH] [--embedder nl|hashing] [--model apple|extractive|none] [--judge apple|none] [--out PATH]
 
 struct Options {
     var dataset = "../eval/dataset.json"
     var embedder = "nl"
     var model = "apple"
+    /// Entailment-style grounding judge. Defaults to Apple's model when answers come from it.
+    var judge: String?
     var out: String?
 
     static func parse(_ arguments: [String]) throws -> Options {
@@ -21,6 +23,7 @@ struct Options {
             case "--dataset": options.dataset = value
             case "--embedder": options.embedder = value
             case "--model": options.model = value
+            case "--judge": options.judge = value
             case "--out": options.out = value
             default: throw UsageError(message: "Unknown flag \(flag)")
             }
@@ -31,7 +34,7 @@ struct Options {
 
 struct UsageError: Error, CustomStringConvertible {
     let message: String
-    var description: String { message + "\nUsage: hindsight-eval [--dataset PATH] [--embedder nl|hashing] [--model apple|extractive|none] [--out PATH]" }
+    var description: String { message + "\nUsage: hindsight-eval [--dataset PATH] [--embedder nl|hashing] [--model apple|extractive|none] [--judge apple|none] [--out PATH]" }
 }
 
 final class StderrProgress: NSObject, EvalProgress {
@@ -66,11 +69,22 @@ func makeModel(_ name: String) throws -> (any AnswerModel)? {
     }
 }
 
+func makeJudge(_ name: String) throws -> (any SupportJudge)? {
+    switch name {
+    case "apple":
+        guard let model = try makeModel("apple") else { throw UsageError(message: "The judge needs Apple's on-device model") }
+        return ModelSupportJudge(model: model)
+    case "none": return nil
+    default: throw UsageError(message: "Unknown judge \(name)")
+    }
+}
+
 do {
     let options = try Options.parse(Array(CommandLine.arguments.dropFirst()))
     let text = try String(contentsOfFile: options.dataset, encoding: .utf8)
     let dataset = EvalDataset.companion.parse(text: text)
-    let runner = EvalRunner(dataset: dataset, embedder: try makeEmbedder(options.embedder), model: try makeModel(options.model))
+    let judge = try makeJudge(options.judge ?? (options.model == "apple" ? "apple" : "none"))
+    let runner = EvalRunner(dataset: dataset, embedder: try makeEmbedder(options.embedder), model: try makeModel(options.model), judge: judge)
     let report = try await runner.run(progress: StderrProgress())
     let title = "Hindsight eval: \(options.embedder) embedder + \(options.model) model (macOS \(ProcessInfo.processInfo.operatingSystemVersionString))"
     let markdown = ReportFormatter.shared.markdown(report: report, title: title)
