@@ -158,6 +158,36 @@ class SharedStateTest {
         assertTrue(done.segments.any { it is AnswerSegment.Citation })
         core.close()
     }
+
+    @Test
+    fun deletingANoteWhileAnswerIsStreamingEndsTheAnswer() = runTest {
+        val core = HindsightCore(InMemoryNoteStore(), HashingEmbedder(), ExtractiveModel(tokenDelayMillis = 20), FixedClock(), SequentialIds())
+        core.addSampleNotes()
+        core.ask.submit("What did I decide about the apartment?")
+        core.ask.state.first { it.phase == AskPhase.ANSWERING }
+
+        core.library.delete("sample-move")
+
+        val finished = core.ask.state.first { !it.isBusy }
+        assertNull(core.note("sample-move"), "the deleted note is gone")
+        assertTrue(finished.phase != AskPhase.FAILED, "a delete mid-answer must not fail the answer: $finished")
+        core.close()
+    }
+
+    @Test
+    fun editingANoteWhileAnswerIsStreamingEndsTheAnswer() = runTest {
+        val core = HindsightCore(InMemoryNoteStore(), HashingEmbedder(), ExtractiveModel(tokenDelayMillis = 20), FixedClock(), SequentialIds())
+        core.addSampleNotes()
+        core.ask.submit("What did I decide about the apartment?")
+        core.ask.state.first { it.phase == AskPhase.ANSWERING }
+
+        core.library.save("sample-move", "Apartment decision (edited)", "Changed mind: the bigger place after all.")
+
+        val finished = core.ask.state.first { !it.isBusy }
+        assertEquals("Apartment decision (edited)", core.note("sample-move")?.title)
+        assertTrue(finished.phase != AskPhase.FAILED, "an edit mid-answer must not fail the answer: $finished")
+        core.close()
+    }
 }
 
 class EvalTest {

@@ -71,3 +71,39 @@ DEVELOPMENT_TEAM=<your team ID> scripts/archive-testflight.sh
 ```
 
 Bundle ID defaults to `dev.harkirat.Hindsight`. `UNSIGNED=1 scripts/archive-testflight.sh` checks a Release archive without an account.
+
+## Store release
+
+Store builds use the same commands as the tests above. Credentials are never committed: keystores (`*.jks`, `*.keystore`) are gitignored, and the signing values come from the environment.
+
+### Android (Google Play)
+
+Create the upload keystore once, outside the repo:
+
+```bash
+keytool -genkeypair -v -keystore ~/keys/hindsight-upload.jks -keyalg RSA -keysize 2048 \
+  -validity 10000 -alias hindsight-upload
+```
+
+Then build the bundle. Every Play upload needs a higher `versionCode`:
+
+```bash
+export HINDSIGHT_UPLOAD_STORE_FILE=~/keys/hindsight-upload.jks
+export HINDSIGHT_UPLOAD_STORE_PASSWORD=<store password>
+export HINDSIGHT_UPLOAD_KEY_ALIAS=hindsight-upload
+export HINDSIGHT_UPLOAD_KEY_PASSWORD=<key password>
+./gradlew :androidApp:bundleRelease -Phindsight.versionCode=<n>
+```
+
+The signed bundle is `androidApp/build/outputs/bundle/release/androidApp-release.aab`. Without the `HINDSIGHT_UPLOAD_*` variables the release bundle builds unsigned, so check that it is signed before uploading.
+
+### iOS (App Store Connect)
+
+Each TestFlight upload needs a new build number. Pass it as the optional argument:
+
+```bash
+UNSIGNED=1 scripts/archive-testflight.sh          # check the Release archive builds; no signing
+DEVELOPMENT_TEAM=<team ID> scripts/archive-testflight.sh <build-number>
+```
+
+Upload `build/testflight/export/Hindsight.ipa` with Xcode Organizer or Transporter. The team ID is kept out of `ExportOptions.plist`.
