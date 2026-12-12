@@ -48,6 +48,8 @@ data class QuestionResult(
     val sentences: List<Grounding.JudgedSentence> = emptyList(),
     /** The judge's verdict on a cited sentence paired with an unrelated note (should be UNSUPPORTED). */
     val controlVerdict: Verdict? = null,
+    /** Notes the model was given as sources for the final answer, in rank order, without duplicates. */
+    val sourceNoteIds: List<String> = emptyList(),
 )
 
 data class AnswerScores(
@@ -208,6 +210,7 @@ class EvalRunner(
             error = null,
             sentences = sentences,
             controlVerdict = controlVerdict,
+            sourceNoteIds = final.sources.map { it.noteId }.distinct(),
         )
     }
 

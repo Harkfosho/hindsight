@@ -66,13 +66,14 @@ object ReportFormatter {
         appendLine()
         appendLine("## Per question")
         appendLine()
-        appendLine("| Id | Category | Facts | Cited | Tool calls | Abstained | Answer |")
-        appendLine("|---|---|---|---|---|---|---|")
+        appendLine("| Id | Category | Facts | Cited | Sources | Tool calls | Abstained | Answer |")
+        appendLine("|---|---|---|---|---|---|---|---|")
         report.results.forEach { r ->
             val answer = cell(displayAnswer(r.error, r.answerText))
             val cited = r.citedNoteIds.joinToString(", ").ifEmpty { "-" }
+            val sources = r.sourceNoteIds.joinToString(", ").ifEmpty { "-" }
             val facts = if (r.question.answerable) pct(r.factCoverage) else "-"
-            appendLine("| ${r.question.id} | ${r.question.category} | $facts | $cited | ${r.toolCalls} | ${if (r.abstained) "yes" else "no"} | $answer |")
+            appendLine("| ${r.question.id} | ${r.question.category} | $facts | $cited | $sources | ${r.toolCalls} | ${if (r.abstained) "yes" else "no"} | $answer |")
         }
     }
 

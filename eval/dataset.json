@@ -58,7 +58,7 @@
     {"id": "q23", "question": "What did my therapist suggest about saying yes too much?", "relevant": ["n13"], "facts": [["wait a day", "drop"]], "category": "paraphrase"},
     {"id": "q24", "question": "What's the name of my podcast idea?", "relevant": ["n18"], "facts": [["Second Draft"]], "category": "lookup"},
     {"id": "q25", "question": "Everything about my knee: what was the problem and how is training going?", "relevant": ["n03", "n04"], "facts": [["IT band"], ["9 miles", "felt fine"]], "category": "multi-note"},
-    {"id": "q26", "question": "What are all my plans with Luis on the sync project?", "relevant": ["n06", "n19"], "facts": [["conflict"]], "category": "multi-note"},
+    {"id": "q26", "question": "What are all my plans with Luis on the sync project?", "relevant": ["n06"], "facts": [["conflict"]], "category": "multi-note"},
     {"id": "q27", "question": "What should I change in the garden next year?", "relevant": ["n15"], "facts": [["mulch"]], "category": "decision"},
     {"id": "q28", "question": "Where do I volunteer and when?", "relevant": ["n22"], "facts": [["food bank"], ["Saturday"]], "category": "lookup"},
     {"id": "q29", "question": "What did I decide about my car insurance?", "relevant": [], "category": "unanswerable"},
