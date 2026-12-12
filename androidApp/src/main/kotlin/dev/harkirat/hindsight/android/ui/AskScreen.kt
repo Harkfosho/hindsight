@@ -97,7 +97,9 @@ fun AskScreen(
                 modifier = Modifier.testTag(Tags.ASK_SUBMIT),
             ) { Text(stringResource(R.string.ask_submit)) }
             if (state.isBusy) {
-                OutlinedButton(onClick = core.ask::cancel) { Text(stringResource(R.string.ask_stop)) }
+                OutlinedButton(onClick = core.ask::cancel, modifier = Modifier.testTag(Tags.ASK_STOP)) {
+                    Text(stringResource(R.string.ask_stop))
+                }
             }
         }
         AskBody(state, onPick = submit, onOpenNote = onOpenNote)

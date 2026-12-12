@@ -139,6 +139,7 @@ object Tags {
     const val EDITOR_DELETE: String = "editor.delete"
     const val ASK_FIELD: String = "ask.field"
     const val ASK_SUBMIT: String = "ask.submit"
+    const val ASK_STOP: String = "ask.stop"
     const val ASK_ANSWER: String = "ask.answer"
     const val ASK_SOURCE: String = "ask.source"
     const val ASK_SEARCH_ONLY: String = "ask.searchOnly"

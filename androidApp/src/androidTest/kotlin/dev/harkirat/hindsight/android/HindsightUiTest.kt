@@ -1,6 +1,9 @@
 package dev.harkirat.hindsight.android
 
+import android.util.Log
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -10,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.harkirat.hindsight.android.ui.HindsightApp
 import dev.harkirat.hindsight.android.ui.Tags
@@ -17,6 +21,9 @@ import dev.harkirat.hindsight.model.AvailabilityStatus
 import dev.harkirat.hindsight.model.ExtractiveModel
 import dev.harkirat.hindsight.model.ModelAvailability
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,7 +103,69 @@ class HindsightUiTest {
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasTestTag(Tags.ASK_SOURCE)).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test
+    fun searchFindsEmojiAndRightToLeftNotes() {
+        val environment = launch(seed = false)
+        runBlocking {
+            environment.core.library.save(null, "Café 🍵 notes", "Tea tasting 🍵🎉. Arabic: مرحبا بالعالم.")
+            environment.core.library.save(null, "مرحبا", "A note with a right-to-left title.")
+        }
+        waitFor(Tags.NOTE_ROW)
+        compose.onNodeWithTag(Tags.NOTES_SEARCH).performTextInput("مرحبا")
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithTag(Tags.NOTE_ROW).fetchSemanticsNodes().size == 2 }
+        compose.onNodeWithTag(Tags.NOTES_SEARCH).performTextReplacement("🍵")
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithTag(Tags.NOTE_ROW).fetchSemanticsNodes().size == 1 }
+    }
+
+    @Test
+    fun searchFindsTheEndOfAVeryLongNote() {
+        val environment = launch(seed = false)
+        // About 56,000 characters: the search must read the whole body, not a preview.
+        val body = "lorem ipsum dolor sit amet ".repeat(2_000) + "ENDMARKER"
+        runBlocking { environment.core.library.save(null, "Long note", body) }
+        waitFor(Tags.NOTE_ROW)
+        compose.onNodeWithTag(Tags.NOTES_SEARCH).performTextInput("ENDMARKER")
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithTag(Tags.NOTE_ROW).fetchSemanticsNodes().size == 1 }
+    }
+
+    @Test
+    fun stopCancelsAnAnswerInProgress() {
+        launch(model = ExtractiveModel(tokenDelayMillis = 300))
+        compose.onNodeWithTag(Tags.TAB_ASK).performClick()
+        compose.onNodeWithTag(Tags.ASK_FIELD).performTextInput("What did I decide about the move?")
+        compose.onNodeWithTag(Tags.ASK_SUBMIT).performClick()
+        waitFor(Tags.ASK_STOP)
+        compose.onNodeWithTag(Tags.ASK_STOP).performClick()
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithTag(Tags.ASK_SUBMIT).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(Tags.ASK_SUBMIT).assertIsEnabled()
+        compose.onAllNodesWithText("Sources").assertCountEquals(0)
+    }
+
+    @Test
+    fun searchOverAThousandNotesStaysFast() {
+        val environment = launch(seed = false)
+        runBlocking {
+            repeat(THOUSAND_NOTES) { i ->
+                environment.core.library.save(null, "Note %04d".format(i), "Entry $i about topic ${i % 7}.")
+            }
+        }
+        waitFor(Tags.NOTE_ROW)
+        // Time the shared search directly: the list's query and filter, without IME or UI typing.
+        val listState = environment.core.notesList.state
+        val started = System.nanoTime()
+        environment.core.notesList.setQuery("Note 0421")
+        runBlocking {
+            withTimeout(TIMEOUT_MS) { listState.first { it.query == "Note 0421" && it.rows.size == 1 } }
+        }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        Log.i(PERF_TAG, "search over $THOUSAND_NOTES notes: $elapsedMs ms")
+        assertTrue("search took $elapsedMs ms", elapsedMs < SEARCH_BUDGET_MS)
+    }
+
     private companion object {
         const val TIMEOUT_MS: Long = 20_000
+        const val THOUSAND_NOTES: Int = 1_000
+        const val SEARCH_BUDGET_MS: Long = 5_000
+        const val PERF_TAG: String = "HindsightPerf"
     }
 }
