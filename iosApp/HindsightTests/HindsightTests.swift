@@ -4,9 +4,12 @@ import Testing
 import HindsightApple
 
 @MainActor
-private func makeCore(model: any AnswerModel = ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: ModelAvailability.companion.AVAILABLE)) -> HindsightCore {
+private func makeCore(
+    model: any AnswerModel = ExtractiveModel(tokenDelayMillis: 0, minCoverage: 0.5, availability: ModelAvailability.companion.AVAILABLE),
+    store: any NoteStore = AppleStores.shared.inMemory()
+) -> HindsightCore {
     HindsightCore(
-        store: AppleStores.shared.inMemory(),
+        store: store,
         embedder: HashingEmbedder(dimension: 256),
         model: model,
         clock: SystemClock.shared,
@@ -60,6 +63,36 @@ struct AnswerFormatterTests {
         let id = "8F2C-41 a/b"
         #expect(AnswerFormatter.noteId(from: AnswerFormatter.noteURL(id: id)) == id)
         #expect(AnswerFormatter.noteId(from: URL(string: "https://example.com/note/x")!) == nil)
+    }
+}
+
+@Suite("Persistence")
+@MainActor
+struct PersistenceTests {
+    @Test func notesSavedBeforeARestartAreLoadedAfterIt() async throws {
+        // A throwaway database with a unique name, so the app's own hindsight.db is not touched.
+        // The driver accepts only a bare file name and keeps it in Application Support/databases.
+        let fileName = "persistence-\(UUID().uuidString).db"
+        let databases = try #require(
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        ).appendingPathComponent("databases").path
+        defer {
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                try? FileManager.default.removeItem(atPath: databases + "/" + fileName + suffix)
+            }
+        }
+
+        let first = makeCore(store: AppleStores.shared.persistent(fileName: fileName))
+        try await first.load()
+        let saved = try await first.library.save(id: nil, title: "Persisted title", body: "Persisted body about the move.")
+        first.close()
+
+        let second = makeCore(store: AppleStores.shared.persistent(fileName: fileName))
+        defer { second.close() }
+        try await second.load()
+        let loaded = try #require(second.note(id: saved.id))
+        #expect(loaded.title == "Persisted title")
+        #expect(loaded.body == "Persisted body about the move.")
     }
 }
 
