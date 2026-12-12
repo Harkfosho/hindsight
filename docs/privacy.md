@@ -1,8 +1,6 @@
 # Hindsight privacy policy
 
-> **DRAFT for review. Not published.** Do not link this page from the README or from a store listing until it is approved.
-
-_Last updated: [date to fill in when approved]_
+_Last updated: 12 December 2026_
 
 Hindsight keeps your notes on your device.
 
@@ -44,4 +42,4 @@ If this policy changes, the new version will be posted on this page with an upda
 
 ## Contact
 
-Questions about this policy: [contact method to fill in when approved], or open an issue at https://github.com/Harkfosho/hindsight/issues.
+Questions about this policy: open an issue at https://github.com/Harkfosho/hindsight/issues.
