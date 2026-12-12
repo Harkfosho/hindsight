@@ -20,3 +20,7 @@ apple/Frameworks/
 
 # macOS
 .DS_Store
+
+# Upload keystores (never commit)
+*.jks
+*.keystore

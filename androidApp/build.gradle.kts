@@ -15,9 +15,33 @@ android {
         applicationId = "dev.harkirat.hindsight"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1"
+        // Every Play upload needs a higher versionCode: pass -Phindsight.versionCode=<n>.
+        versionCode = providers.gradleProperty("hindsight.versionCode").map { it.toInt() }.getOrElse(1)
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The upload keystore lives outside the repo. Without these variables the release build is
+    // unsigned, which is enough to check that it compiles and packages.
+    signingConfigs {
+        create("release") {
+            val storeFilePath = System.getenv("HINDSIGHT_UPLOAD_STORE_FILE")
+            if (storeFilePath != null) {
+                storeFile = file(storeFilePath)
+                storePassword = System.getenv("HINDSIGHT_UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("HINDSIGHT_UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("HINDSIGHT_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (System.getenv("HINDSIGHT_UPLOAD_STORE_FILE") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures {

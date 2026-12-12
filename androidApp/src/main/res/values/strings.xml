@@ -16,7 +16,8 @@
     <string name="ask_submit">Ask</string>
     <string name="ask_stop">Stop</string>
     <string name="ask_idle_hint">Ask a question about your notes. Answers are generated on this device and link to the notes they came from.</string>
-    <string name="ask_unavailable_suffix"> Search still works: you\'ll see the notes that match.</string>
+    <!-- Quoted so the leading space survives: Android trims unquoted leading whitespace. -->
+    <string name="ask_unavailable_suffix">" Search still works: you\'ll see the notes that match."</string>
     <string name="ask_searching">Searching your notes…</string>
     <string name="ask_writing">Writing…</string>
     <string name="ask_search_only">Answers aren\'t available on this device right now. These notes match your question:</string>
