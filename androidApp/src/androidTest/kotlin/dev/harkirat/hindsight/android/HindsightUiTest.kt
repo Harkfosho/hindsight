@@ -61,6 +61,8 @@ class HindsightUiTest {
         compose.onNodeWithTag(Tags.EDITOR_BODY).performTextInput("Chain replaced, brakes bled.")
         compose.onNodeWithTag(Tags.EDITOR_SAVE).performClick()
 
+        // Saving returns to the list asynchronously; the search field only exists there.
+        waitFor(Tags.NOTES_SEARCH)
         compose.onNodeWithTag(Tags.NOTES_SEARCH).performTextInput("brakes")
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithTag(Tags.NOTE_ROW).fetchSemanticsNodes().size == 1 }
         compose.onNodeWithText("Bike service").performClick()
@@ -86,6 +88,8 @@ class HindsightUiTest {
         launch(ExtractiveModel(availability = off))
         compose.onNodeWithTag(Tags.TAB_ASK).performClick()
         compose.onNodeWithTag(Tags.ASK_UNAVAILABLE).assertIsDisplayed()
+        // Regression: the leading space of the suffix was trimmed, giving "Nano.Search".
+        compose.onNodeWithText("Gemini Nano. Search still works", substring = true).assertIsDisplayed()
         compose.onNodeWithTag(Tags.ASK_FIELD).performTextInput("What did the physio say about my knee?")
         compose.onNodeWithTag(Tags.ASK_SUBMIT).performClick()
         waitFor(Tags.ASK_SEARCH_ONLY)
