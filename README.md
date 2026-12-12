@@ -61,6 +61,8 @@ docs/       architecture, evaluation, development, screenshots
 
 Notes, embeddings, and answers stay on device — no accounts, analytics, or cloud sync. Android declares no `INTERNET` permission.
 
+The full privacy policy is at [docs/privacy.md](docs/privacy.md).
+
 - **iOS:** `NLEmbedding` + `SystemLanguageModel`
 - **Android:** hashing embedder + Gemini Nano via AICore when supported
 
