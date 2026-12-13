@@ -40,6 +40,21 @@ xcodebuild archive \
   -allowProvisioningUpdates \
   DEVELOPMENT_TEAM="$team" CURRENT_PROJECT_VERSION="$build_number"
 
+# Shared is a static framework: its Kotlin code is linked into the Hindsight executable (and its
+# symbols are in Hindsight.app.dSYM), but Xcode still embeds Shared.framework as an empty stub
+# binary. App Store Connect then asks for a dSYM with the stub's UUID ("Upload Symbols Failed").
+# Generate that dSYM from the stub so the archive is complete. It holds no symbols because the
+# stub has no code.
+stub="$archive/Products/Applications/Hindsight.app/Frameworks/Shared.framework/Shared"
+stub_dsym="$archive/dSYMs/Shared.framework.dSYM"
+xcrun dsymutil "$stub" -o "$stub_dsym" 2>/dev/null || true
+expected_uuid="$(xcrun dwarfdump --uuid "$stub" | awk '{print $2}')"
+actual_uuid="$(xcrun dwarfdump --uuid "$stub_dsym" 2>/dev/null | awk '{print $2}')"
+if [[ -z "$expected_uuid" || "$expected_uuid" != "$actual_uuid" ]]; then
+  echo "error: Shared.framework dSYM UUID ($actual_uuid) does not match the embedded stub ($expected_uuid)." >&2
+  exit 1
+fi
+
 # The team ID stays out of the committed ExportOptions.plist; add it to a copy for this export.
 options="$out/ExportOptions.plist"
 cp iosApp/ExportOptions.plist "$options"

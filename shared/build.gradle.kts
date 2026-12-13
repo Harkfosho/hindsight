@@ -25,6 +25,8 @@ kotlin {
         target.binaries.framework {
             baseName = "Shared"
             isStatic = true
+            // Keep DWARF debug info so App Store uploads get a dSYM for Shared.framework.
+            freeCompilerArgs += "-g"
             xcframework.add(this)
         }
     }
