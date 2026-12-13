@@ -10,6 +10,8 @@ enum NoteRoute: Hashable {
 struct NotesListView: View {
     @Bindable var model: NotesListModel
     let core: HindsightCore
+    /// Offer demo notes on the empty screen. Only UI-testing launches set this; release builds hide it.
+    var offersSampleNotes: Bool = false
     @State private var path: [NoteRoute] = []
     @State private var query = ""
 
@@ -48,8 +50,10 @@ struct NotesListView: View {
             } actions: {
                 Button("New Note") { path.append(.new) }
                     .buttonStyle(.borderedProminent)
-                Button("Add Sample Notes") { Task { await model.addSampleNotes() } }
-                    .accessibilityIdentifier("notes.addSamples")
+                if offersSampleNotes {
+                    Button("Add Sample Notes") { Task { await model.addSampleNotes() } }
+                        .accessibilityIdentifier("notes.addSamples")
+                }
             }
         } else if state.hasNoMatches {
             ContentUnavailableView.search(text: state.query)
