@@ -96,6 +96,7 @@ fun HindsightApp(environment: AppEnvironment) {
                 if (route == Route.Notes) {
                     NotesScreen(
                         core = environment.core,
+                        offersSampleNotes = environment.offersSampleNotes,
                         onOpen = { go(Route.Editor(it, Route.Notes)) },
                         onNew = { go(Route.Editor(null, Route.Notes)) },
                         modifier = content,

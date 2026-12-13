@@ -41,7 +41,13 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun NotesScreen(core: HindsightCore, onOpen: (String) -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
+fun NotesScreen(
+    core: HindsightCore,
+    offersSampleNotes: Boolean,
+    onOpen: (String) -> Unit,
+    onNew: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by core.notesList.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
@@ -66,6 +72,7 @@ fun NotesScreen(core: HindsightCore, onOpen: (String) -> Unit, onNew: () -> Unit
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
             when {
                 state.isEmpty -> EmptyNotes(
+                    offersSampleNotes = offersSampleNotes,
                     onNew = onNew,
                     onAddSamples = {
                         scope.launch {
@@ -101,7 +108,7 @@ fun NotesScreen(core: HindsightCore, onOpen: (String) -> Unit, onNew: () -> Unit
 }
 
 @Composable
-private fun EmptyNotes(onNew: () -> Unit, onAddSamples: () -> Unit) {
+private fun EmptyNotes(offersSampleNotes: Boolean, onNew: () -> Unit, onAddSamples: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -116,8 +123,10 @@ private fun EmptyNotes(onNew: () -> Unit, onAddSamples: () -> Unit) {
         Button(onClick = onNew, modifier = Modifier.testTag(Tags.NOTES_NEW)) {
             Text(stringResource(R.string.notes_new))
         }
-        OutlinedButton(onClick = onAddSamples, modifier = Modifier.testTag(Tags.NOTES_ADD_SAMPLES)) {
-            Text(stringResource(R.string.notes_add_samples))
+        if (offersSampleNotes) {
+            OutlinedButton(onClick = onAddSamples, modifier = Modifier.testTag(Tags.NOTES_ADD_SAMPLES)) {
+                Text(stringResource(R.string.notes_add_samples))
+            }
         }
     }
 }

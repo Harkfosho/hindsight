@@ -26,6 +26,8 @@ class AppEnvironment(
     val availability: StateFlow<ModelAvailability>,
     /** Runs once at startup, e.g. to check for and download Gemini Nano. */
     private val prepareModel: suspend () -> Unit = {},
+    /** Offer demo notes on the empty Notes screen. Only the in-memory test graph does; release hides it. */
+    val offersSampleNotes: Boolean = false,
 ) {
     val core: HindsightCore = HindsightCore(
         store = store,
@@ -56,6 +58,11 @@ class AppEnvironment(
 
         /** An in-memory graph with a fixed model, for UI tests and previews. */
         fun inMemory(model: AnswerModel): AppEnvironment =
-            AppEnvironment(AndroidStores.inMemory(), model, MutableStateFlow(model.availability()))
+            AppEnvironment(
+                store = AndroidStores.inMemory(),
+                model = model,
+                availability = MutableStateFlow(model.availability()),
+                offersSampleNotes = true,
+            )
     }
 }

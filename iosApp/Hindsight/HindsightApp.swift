@@ -31,7 +31,11 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             SwiftUI.Tab("Notes", systemImage: "note.text", value: Tab.notes) {
-                NotesListView(model: notes, core: environment.core)
+                NotesListView(
+                    model: notes,
+                    core: environment.core,
+                    offersSampleNotes: environment.configuration.inMemory
+                )
             }
             SwiftUI.Tab("Ask", systemImage: "text.magnifyingglass", value: Tab.ask) {
                 AskView(model: ask, core: environment.core)

@@ -15,12 +15,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.harkirat.hindsight.AndroidStores
 import dev.harkirat.hindsight.android.ui.HindsightApp
 import dev.harkirat.hindsight.android.ui.Tags
 import dev.harkirat.hindsight.model.AvailabilityStatus
 import dev.harkirat.hindsight.model.ExtractiveModel
 import dev.harkirat.hindsight.model.ModelAvailability
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertTrue
@@ -57,6 +59,21 @@ class HindsightUiTest {
         compose.onNodeWithText("No Notes Yet").assertIsDisplayed()
         compose.onNodeWithTag(Tags.NOTES_ADD_SAMPLES).performClick()
         waitFor(Tags.NOTE_ROW)
+    }
+
+    @Test
+    fun releaseBuildsDoNotOfferSampleNotes() {
+        val model = ExtractiveModel()
+        val environment = AppEnvironment(
+            store = AndroidStores.inMemory(),
+            model = model,
+            availability = MutableStateFlow(model.availability()),
+        )
+        runBlocking { environment.start() }
+        compose.setContent { HindsightApp(environment) }
+        compose.onNodeWithText("No Notes Yet").assertIsDisplayed()
+        compose.onNodeWithTag(Tags.NOTES_NEW).assertIsDisplayed()
+        compose.onAllNodesWithTag(Tags.NOTES_ADD_SAMPLES).assertCountEquals(0)
     }
 
     @Test
