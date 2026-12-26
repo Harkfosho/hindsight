@@ -1,21 +1,22 @@
-# TEMPORARY: compares ways to speed up the Apple job. Removed before review.
+# TEMPORARY: checks whether the Gradle daemon left running after the framework build slows or hangs the
+# simulator. Same steps as the Apple job in ci.yml. Removed before review.
 name: iOS speed experiment
 on: pull_request
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: ios-speed-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  framework:
+  ios:
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        mode: [serial]
-        rep: [1]
+        rep: [1, 2, 3]
+        gradle: [running, stopped]
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - run: sudo xcode-select -s /Applications/Xcode_27.0.app
@@ -25,49 +26,24 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
       - name: Build Shared.xcframework
-        env:
-          GRADLE_OPTS: ${{ matrix.mode == 'parallel' && '-Dorg.gradle.configuration-cache=true -Dorg.gradle.parallel=true' || '' }}
-        run: time scripts/build-shared.sh debug
-      - if: matrix.mode == 'serial' && matrix.rep == 1
-        run: tar -cf shared-framework.tar apple/Frameworks
-      - uses: actions/upload-artifact@v7
-        if: matrix.mode == 'serial' && matrix.rep == 1
-        with:
-          name: shared-framework
-          path: shared-framework.tar
-  ios:
-    needs: framework
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        rep: [1, 2, 3]
-        os: ['27.0', '27.2']
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - run: sudo xcode-select -s /Applications/Xcode_27.0.app
-      - name: Fetch the framework
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -n shared-framework && tar -xf shared-framework.tar && ls apple/Frameworks
-      - name: Pick the simulator
-        env:
-          SIM_OS: ${{ matrix.os }}
+        run: scripts/build-shared.sh debug
+      - name: Stop Gradle
+        if: matrix.gradle == 'stopped'
+        run: ./gradlew --stop
+      - name: Swift package tests
+        working-directory: apple
+        run: swift test
+      - name: Memory before the simulator
         run: |
-          xcrun simctl list runtimes
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,os,sys; d=json.load(sys.stdin)['devices']; k='com.apple.CoreSimulator.SimRuntime.iOS-'+os.environ['SIM_OS'].replace('.','-'); print(next(x['udid'] for x in d[k] if x['name']=='iPhone 18 Pro'))")
-          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
-      - name: Build for testing
-        working-directory: iosApp
-        run: |
-          xcodebuild build-for-testing -quiet -project Hindsight.xcodeproj -scheme Hindsight \
-            -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData
+          sysctl vm.swapusage; memory_pressure | tail -1
+          ps -axo rss=,comm= | sort -rn | head -8
       - name: iOS unit and UI tests
+        # A step limit keeps the log; a job limit loses it.
+        timeout-minutes: 24
         working-directory: iosApp
         run: |
-          (while sleep 30; do uptime; done) & LOAD=$!
-          xcodebuild test-without-building -project Hindsight.xcodeproj -scheme Hindsight \
+          (while sleep 30; do uptime; sysctl vm.swapusage; memory_pressure | tail -1; done) & LOAD=$!
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS-27' in k for x in v if x['name'].startswith('iPhone')))")
+          xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight \
             -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData || STATUS=$?
           kill $LOAD; exit ${STATUS:-0}
