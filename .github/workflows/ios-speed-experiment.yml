@@ -13,6 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [serial, parallel]
+        rep: [1, 2]
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -27,10 +28,10 @@ jobs:
         env:
           GRADLE_OPTS: ${{ matrix.mode == 'parallel' && '-Dorg.gradle.configuration-cache=true -Dorg.gradle.parallel=true' || '' }}
         run: time scripts/build-shared.sh debug
-      - if: matrix.mode == 'serial'
+      - if: matrix.mode == 'serial' && matrix.rep == 1
         run: tar -cf shared-framework.tar apple/Frameworks
       - uses: actions/upload-artifact@v7
-        if: matrix.mode == 'serial'
+        if: matrix.mode == 'serial' && matrix.rep == 1
         with:
           name: shared-framework
           path: shared-framework.tar
@@ -40,7 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [baseline, boot-first, quiet]
+        rep: [1, 2, 3]
+        mode: [normal, quiet]
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -59,24 +61,11 @@ jobs:
         run: |
           xcodebuild build-for-testing -quiet -project Hindsight.xcodeproj -scheme Hindsight \
             -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData
-      - name: Boot
-        if: matrix.mode != 'baseline'
-        run: xcrun simctl bootstatus "$DEVICE" -b | tail -3; uptime
-      - name: Quiet the simulator
+      - name: Boot a quiet simulator
         if: matrix.mode == 'quiet'
         run: |
-          for name in chronod newsd healthd healthappd finhealthd fitcore fitnesscoachingd fitnessintelligenced \
-            activityawardsd sleepd homed homeeventsd gamed passd financed weatherd tipsd navd photoanalysisd \
-            mediaanalysisd suggestd assistantd assistant_service siriinferenced siriknowledged siriactionsd sirittsd \
-            corespeechd searchd spotlightknowledged.updater intelligenceplatformd intelligencecontextd \
-            intelligenceflowd biomesyncd cloudd appstored itunesstored itunescloudd amsengagementd \
-            ap.promotedcontentd ap.adprivacyd triald parsecd dataaccess.dataaccessd email.maild remindd \
-            familycircled ScreenTimeAgent UsageTrackingAgent findmy.findmylocated routined nanotimekitcompaniond; do
-            echo "com.apple.$name"
-          done > services.txt
-          time xargs -P 4 -I{} xcrun simctl spawn "$DEVICE" launchctl disable user/foreground/{} < services.txt || true
-          time xargs -P 4 -I{} xcrun simctl spawn "$DEVICE" launchctl bootout user/foreground/{} < services.txt || true
-          xcrun simctl spawn "$DEVICE" launchctl list | awk '$1!="-"' | wc -l; uptime
+          uptime; time scripts/boot-quiet-simulator.sh "$DEVICE"; uptime
+          xcrun simctl spawn "$DEVICE" launchctl list | awk '$1!="-"' | wc -l
       - name: iOS unit and UI tests
         working-directory: iosApp
         run: |
