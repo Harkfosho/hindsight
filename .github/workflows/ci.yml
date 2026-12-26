@@ -62,6 +62,13 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_27.0.app
           xcodebuild -version
+      - name: Start booting the iOS simulator in the background
+        # A first boot takes 4-8 minutes on a hosted runner, so it overlaps with the Kotlin build.
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS-27' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "IOS_DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          nohup bash -c "xcrun simctl bootstatus $DEVICE -b; date" > "$RUNNER_TEMP/simulator-boot.log" 2>&1 &
+          date; sysctl hw.ncpu hw.memsize
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -72,12 +79,15 @@ jobs:
       - name: Swift package tests (adapters + Kotlin/Swift bridge, macOS)
         working-directory: apple
         run: swift test
+      - name: Wait for the iOS simulator
+        run: |
+          cat "$RUNNER_TEMP/simulator-boot.log"; date; uptime; sysctl vm.swapusage
+          xcrun simctl bootstatus "$IOS_DEVICE" -b
       - name: iOS unit and UI tests
         working-directory: iosApp
         run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS-27' in k for x in v if x['name'].startswith('iPhone')))")
           xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight \
-            -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData \
+            -destination "id=$IOS_DEVICE" -derivedDataPath ../build/DerivedData \
             -resultBundlePath ../build/Hindsight.xcresult
       - uses: actions/upload-artifact@v7
         if: failure()
