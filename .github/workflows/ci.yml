@@ -11,26 +11,31 @@ concurrency:
 
 jobs:
   changes:
-    name: Detect changes that affect the Apple job
+    name: Detect affected platforms
     runs-on: ubuntu-latest
     outputs:
+      android: ${{ steps.filter.outputs.android }}
       apple: ${{ steps.filter.outputs.apple }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - id: filter
-        # Pushes to main always run everything. A pull request skips the Apple job only when every
-        # file it changes is listed here; anything unlisted, including new paths, runs it.
+        # Pushes to main always run everything. A pull request skips a platform only when every file
+        # it changes is listed as unable to affect it; anything unlisted (shared/, Gradle files, new
+        # paths) runs both.
         run: |
+          neither='docs/|eval/results/|README\.md$|LICENSE$'
+          android=true
           apple=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-            if [ -n "$files" ] && ! grep -qvE '^(androidApp/src/|docs/|eval/results/|README\.md$|LICENSE$)' <<<"$files"; then
-              apple=false
+            if [ -n "$files" ]; then
+              grep -qvE "^(iosApp/|apple/|scripts/|$neither)" <<<"$files" || android=false
+              grep -qvE "^(androidApp/src/|$neither)" <<<"$files" || apple=false
             fi
           fi
-          echo "apple=$apple" | tee -a "$GITHUB_OUTPUT"
+          printf 'android=%s\napple=%s\n' "$android" "$apple" | tee -a "$GITHUB_OUTPUT"
 
   shared:
     name: Shared Kotlin core (JVM tests + eval with fakes)
@@ -56,6 +61,8 @@ jobs:
 
   android:
     name: Android (app build + unit tests)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     # GitHub's Ubuntu image ships the Android SDK; Gradle fetches the compile SDK it needs.
     # Emulator UI tests run locally (see README): hosted emulators are slow and flaky.
     runs-on: ubuntu-latest
