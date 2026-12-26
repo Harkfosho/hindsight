@@ -95,13 +95,30 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_27.0.app
           xcodebuild -version
+      # The framework takes about 4 minutes to link. Reuse it only when everything that goes into it
+      # is identical; this workflow is in the key because it pins the Xcode and Java versions.
+      - name: Reuse Shared.xcframework if its inputs are unchanged
+        id: framework
+        uses: actions/cache/restore@v6
+        with:
+          path: apple/Frameworks/Shared.xcframework
+          key: shared-xcframework-debug-${{ hashFiles('shared/**', 'gradle/**', '*.gradle.kts', 'androidApp/build.gradle.kts', 'gradle.properties', 'gradlew', 'scripts/build-shared.sh', '.github/workflows/ci.yml') }}
       - uses: actions/setup-java@v6
+        if: steps.framework.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+        if: steps.framework.outputs.cache-hit != 'true'
       - name: Build Shared.xcframework
+        if: steps.framework.outputs.cache-hit != 'true'
         run: scripts/build-shared.sh debug
+      # Saved here, not at the end of the job, so a simulator failure later does not lose it.
+      - uses: actions/cache/save@v6
+        if: steps.framework.outputs.cache-hit != 'true'
+        with:
+          path: apple/Frameworks/Shared.xcframework
+          key: ${{ steps.framework.outputs.cache-primary-key }}
       - name: Swift package tests (adapters + Kotlin/Swift bridge, macOS)
         working-directory: apple
         run: swift test
