@@ -10,6 +10,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changes that affect the Apple job
+    runs-on: ubuntu-latest
+    outputs:
+      apple: ${{ steps.filter.outputs.apple }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: filter
+        # Pushes to main always run everything. A pull request skips the Apple job only when every
+        # file it changes is listed here; anything unlisted, including new paths, runs it.
+        run: |
+          apple=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if [ -n "$files" ] && ! grep -qvE '^(androidApp/src/|docs/|eval/results/|README\.md$|LICENSE$)' <<<"$files"; then
+              apple=false
+            fi
+          fi
+          echo "apple=$apple" | tee -a "$GITHUB_OUTPUT"
+
   shared:
     name: Shared Kotlin core (JVM tests + eval with fakes)
     runs-on: ubuntu-latest
@@ -54,6 +76,8 @@ jobs:
 
   apple:
     name: Apple (Swift package + iOS app)
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     # GitHub's Xcode 27 image (macOS 27, Apple silicon); macos-26 only ships Xcode 26.
     runs-on: xcode-27
     steps:
