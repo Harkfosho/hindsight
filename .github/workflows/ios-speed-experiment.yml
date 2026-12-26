@@ -1,0 +1,83 @@
+# TEMPORARY: compares ways to speed up the Apple job. Removed before review.
+name: iOS speed experiment
+on: pull_request
+concurrency:
+  group: ios-speed-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  framework:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [serial, parallel]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo xcode-select -s /Applications/Xcode_27.0.app
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build Shared.xcframework
+        env:
+          GRADLE_OPTS: ${{ matrix.mode == 'parallel' && '-Dorg.gradle.configuration-cache=true -Dorg.gradle.parallel=true' || '' }}
+        run: time scripts/build-shared.sh debug
+      - if: matrix.mode == 'serial'
+        run: tar -cf shared-framework.tar apple/Frameworks
+      - uses: actions/upload-artifact@v7
+        if: matrix.mode == 'serial'
+        with:
+          name: shared-framework
+          path: shared-framework.tar
+  ios:
+    needs: framework
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, boot-first, quiet]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo xcode-select -s /Applications/Xcode_27.0.app
+      - name: Fetch the framework
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n shared-framework && tar -xf shared-framework.tar && ls apple/Frameworks
+      - name: Pick the simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS-27' in k for x in v if x['name'].startswith('iPhone')))")
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+      - name: Build for testing
+        working-directory: iosApp
+        run: |
+          xcodebuild build-for-testing -quiet -project Hindsight.xcodeproj -scheme Hindsight \
+            -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData
+      - name: Boot
+        if: matrix.mode != 'baseline'
+        run: xcrun simctl bootstatus "$DEVICE" -b | tail -3; uptime
+      - name: Quiet the simulator
+        if: matrix.mode == 'quiet'
+        run: |
+          for name in chronod newsd healthd healthappd finhealthd fitcore fitnesscoachingd fitnessintelligenced \
+            activityawardsd sleepd homed homeeventsd gamed passd financed weatherd tipsd navd photoanalysisd \
+            mediaanalysisd suggestd assistantd assistant_service siriinferenced siriknowledged siriactionsd sirittsd \
+            corespeechd searchd spotlightknowledged.updater intelligenceplatformd intelligencecontextd \
+            intelligenceflowd biomesyncd cloudd appstored itunesstored itunescloudd amsengagementd \
+            ap.promotedcontentd ap.adprivacyd triald parsecd dataaccess.dataaccessd email.maild remindd \
+            familycircled ScreenTimeAgent UsageTrackingAgent findmy.findmylocated routined nanotimekitcompaniond; do
+            echo "com.apple.$name"
+          done > services.txt
+          time xargs -P 4 -I{} xcrun simctl spawn "$DEVICE" launchctl disable user/foreground/{} < services.txt || true
+          time xargs -P 4 -I{} xcrun simctl spawn "$DEVICE" launchctl bootout user/foreground/{} < services.txt || true
+          xcrun simctl spawn "$DEVICE" launchctl list | awk '$1!="-"' | wc -l; uptime
+      - name: iOS unit and UI tests
+        working-directory: iosApp
+        run: |
+          (while sleep 30; do uptime; done) & LOAD=$!
+          xcodebuild test-without-building -project Hindsight.xcodeproj -scheme Hindsight \
+            -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData || STATUS=$?
+          kill $LOAD; exit ${STATUS:-0}
