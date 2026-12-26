@@ -15,6 +15,8 @@ object GeminiNanoMapping {
     val NOT_SUPPORTED: ModelAvailability =
         ModelAvailability(AvailabilityStatus.DEVICE_NOT_ELIGIBLE, "This device doesn't support Gemini Nano.")
 
+    val UNAVAILABLE_NOW: ModelAvailability = ModelAvailability(AvailabilityStatus.UNAVAILABLE, "Gemini Nano is unavailable right now.")
+
     const val EMPTY_ANSWER: String = "Gemini Nano returned no answer."
     const val GENERIC_FAILURE: String = "Gemini Nano couldn't answer this question."
 
@@ -30,7 +32,7 @@ object GeminiNanoMapping {
         ErrorCode.NEEDS_SYSTEM_UPDATE -> ModelAvailability(AvailabilityStatus.UNAVAILABLE, "Update Android system components to use Gemini Nano.")
         ErrorCode.NOT_ENOUGH_DISK_SPACE -> ModelAvailability(AvailabilityStatus.UNAVAILABLE, "Free up storage to download Gemini Nano.")
         ErrorCode.FEATURE_NOT_FOUND, ErrorCode.AICORE_INCOMPATIBLE, ErrorCode.NOT_SUPPORTED -> NOT_SUPPORTED
-        else -> ModelAvailability(AvailabilityStatus.UNAVAILABLE, "Gemini Nano is unavailable right now.")
+        else -> UNAVAILABLE_NOW
     }
 
     /**

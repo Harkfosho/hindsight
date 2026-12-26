@@ -10,8 +10,12 @@ import dev.harkirat.hindsight.model.ModelAvailability
 import dev.harkirat.hindsight.notes.NoteStore
 import dev.harkirat.hindsight.retrieval.HashingEmbedder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * The Android composition root: the shared core with Android's store and model injected.
@@ -24,10 +28,12 @@ class AppEnvironment(
     model: AnswerModel,
     /** What the Ask screen shows about the model, kept current while it downloads. */
     val availability: StateFlow<ModelAvailability>,
-    /** Runs once at startup, e.g. to check for and download Gemini Nano. */
+    /** Runs in the background after startup, e.g. to check for and download Gemini Nano. */
     private val prepareModel: suspend () -> Unit = {},
     /** Offer demo notes on the empty Notes screen. Only the in-memory test graph does; release hides it. */
     val offersSampleNotes: Boolean = false,
+    /** Runs [prepareModel]; it outlives the activity, so a download survives rotation. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     val core: HindsightCore = HindsightCore(
         store = store,
@@ -36,9 +42,22 @@ class AppEnvironment(
         askConfig = AskConfig(),
     )
 
+    private var modelPreparation: Job? = null
+
+    /**
+     * Loads the notes, then prepares the model without waiting for it: the UI is drawn when this
+     * returns, and a Gemini Nano download can take minutes. [availability] reports its progress.
+     */
     suspend fun start() {
         core.load()
-        prepareModel()
+        prepareModelInBackground()
+    }
+
+    /** Each activity recreation starts again, so skip this while an earlier preparation is running. */
+    @Synchronized
+    private fun prepareModelInBackground() {
+        if (modelPreparation?.isActive == true) return
+        modelPreparation = scope.launch { prepareModel() }
     }
 
     companion object {
@@ -53,6 +72,7 @@ class AppEnvironment(
                 model = model,
                 availability = model.availabilityState,
                 prepareModel = { model.refreshAvailability() },
+                scope = scope,
             )
         }
 
