@@ -1,6 +1,9 @@
 # TEMPORARY: compares ways to speed up the Apple job. Removed before review.
 name: iOS speed experiment
 on: pull_request
+permissions:
+  contents: read
+  actions: read
 concurrency:
   group: ios-speed-${{ github.ref }}
   cancel-in-progress: true
