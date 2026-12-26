@@ -48,8 +48,23 @@ class GeminiNanoAnswerModel(
 
     override fun availability(): ModelAvailability = current.value
 
-    /** Checks Gemini Nano's status and downloads the model if it is downloadable. */
+    /**
+     * Checks Gemini Nano's status and downloads the model if it is downloadable. This runs in the
+     * background, so an unexpected failure is reported as unavailable rather than crashing the app.
+     */
     suspend fun refreshAvailability(): ModelAvailability {
+        try {
+            checkAndDownload()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Gemini Nano setup failed", e)
+            current.value = GeminiNanoMapping.UNAVAILABLE_NOW
+        }
+        return current.value
+    }
+
+    private suspend fun checkAndDownload() {
         current.value = try {
             val status = client.checkStatus()
             if (status == FeatureStatus.AVAILABLE) {
@@ -61,7 +76,6 @@ class GeminiNanoAnswerModel(
             GeminiNanoMapping.unavailable(e.errorCode)
         }
         if (current.value == GeminiNanoMapping.DOWNLOADABLE_STATE) download()
-        return current.value
     }
 
     private suspend fun supportsSystemInstruction(): Boolean = try {
