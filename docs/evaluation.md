@@ -51,6 +51,8 @@ CI virtual machines don't have Apple Intelligence or Gemini Nano, so real-model 
 ./gradlew :shared:runEval
 ```
 
+This fails when a score is worse than the baseline in `EvalBaseline.kt` (latency is not compared). When a change moves a score on purpose, update the baseline and `eval/results/ci-fakes.md` together.
+
 ```bash
 cd apple && swift run -c release hindsight-eval --embedder nl --model apple --out ../eval/results/macos-apple-on-device.md
 ```
