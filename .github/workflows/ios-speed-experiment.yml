@@ -42,7 +42,7 @@ jobs:
       max-parallel: 3
       matrix:
         rep: [1, 2, 3]
-        mode: [normal, quiet]
+        os: ['27.0', '27.2']
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -53,19 +53,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download ${{ github.run_id }} -n shared-framework && tar -xf shared-framework.tar && ls apple/Frameworks
       - name: Pick the simulator
+        env:
+          SIM_OS: ${{ matrix.os }}
         run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS-27' in k for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl list runtimes
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,os,sys; d=json.load(sys.stdin)['devices']; k='com.apple.CoreSimulator.SimRuntime.iOS-'+os.environ['SIM_OS'].replace('.','-'); print(next(x['udid'] for x in d[k] if x['name']=='iPhone 18 Pro'))")
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
       - name: Build for testing
         working-directory: iosApp
         run: |
           xcodebuild build-for-testing -quiet -project Hindsight.xcodeproj -scheme Hindsight \
             -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData
-      - name: Boot a quiet simulator
-        if: matrix.mode == 'quiet'
-        run: |
-          uptime; time scripts/boot-quiet-simulator.sh "$DEVICE"; uptime
-          xcrun simctl spawn "$DEVICE" launchctl list | awk '$1!="-"' | wc -l
       - name: iOS unit and UI tests
         working-directory: iosApp
         run: |
