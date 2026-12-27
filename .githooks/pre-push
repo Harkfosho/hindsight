@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Runs the tests CI runs and blocks the push if any fail.
+# Turn on once per clone: git config core.hooksPath .githooks
+# Skip once: git push --no-verify
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+head="$(git rev-parse HEAD)"
+tree="$(git rev-parse 'HEAD^{tree}')"
+passed="$(git rev-parse --absolute-git-dir)/pre-push-passed"
+
+# The tests run on the files on disk, so those must be exactly what is being pushed.
+pushing=false
+while read -r _ local_sha _ _; do
+  [[ "$local_sha" =~ ^0+$ ]] && continue # deleting a remote branch
+  pushing=true
+  if [[ "$(git rev-parse "$local_sha^{commit}")" != "$head" ]]; then
+    echo "pre-push: only the checked-out commit can be tested. Check out the branch you are pushing." >&2
+    exit 1
+  fi
+done
+$pushing || exit 0
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "pre-push: commit or set aside your changes first, so the tests cover what you push:" >&2
+  git status --short >&2
+  exit 1
+fi
+if [[ "$(cat "$passed" 2>/dev/null || true)" == "$tree" ]]; then
+  echo "pre-push: these files already passed; not running the tests again."
+  exit 0
+fi
+
+# Git points these at this repository, which would confuse Git calls made by the build tools.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+if [[ ! -f local.properties && -z "${ANDROID_HOME:-}" && -d "$HOME/Library/Android/sdk" ]]; then
+  export ANDROID_HOME="$HOME/Library/Android/sdk"
+fi
+
+logs="$PWD/build/pre-push"
+mkdir -p "$logs"
+
+run() {
+  local name="$1" log="$logs/$2.log" start=$SECONDS
+  shift 2
+  printf 'pre-push: %s... ' "$name"
+  if "$@" >"$log" 2>&1 </dev/null; then
+    echo "passed ($((SECONDS - start))s)"
+  else
+    echo "FAILED ($((SECONDS - start))s)"
+    tail -n 40 "$log" >&2
+    echo "pre-push: push blocked. Full log: $log" >&2
+    exit 1
+  fi
+}
+
+kotlin_and_android() {
+  local status=0
+  ./gradlew :shared:jvmTest :shared:runEval :androidApp:assembleDebug \
+    :androidApp:assembleDebugAndroidTest :androidApp:testDebugUnitTest --console=plain || status=$?
+  # The eval rewrites this tracked report with new timings. The tree was clean, so this loses nothing.
+  git checkout -q -- eval/results/ci-fakes.md
+  return "$status"
+}
+
+ios() {
+  local device
+  device="$(xcrun simctl list devices available -j | python3 -c "
+import json, sys
+phones = [d for runtime, ds in json.load(sys.stdin)['devices'].items() if 'iOS-27' in runtime
+          for d in ds if d['name'].startswith('iPhone')]
+phones.sort(key=lambda d: d['name'] != 'iPhone 18 Pro')
+print(phones[0]['udid'] if phones else '')")"
+  if [[ -z "$device" ]]; then
+    echo "No iOS 27 iPhone simulator found. Add one in Xcode."
+    return 1
+  fi
+  cd iosApp
+  xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight \
+    -destination "id=$device" -derivedDataPath ../build/DerivedData
+}
+
+run "Shared tests, eval and Android" kotlin-android kotlin_and_android
+run "Shared framework" framework scripts/build-shared.sh debug
+run "Swift package tests" swift-package swift test --package-path apple
+run "iOS unit and UI tests" ios ios
+
+echo "$tree" >"$passed"
+echo "pre-push: all tests passed in ${SECONDS}s."
