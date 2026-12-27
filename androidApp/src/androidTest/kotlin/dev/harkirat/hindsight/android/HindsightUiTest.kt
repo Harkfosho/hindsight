@@ -1,9 +1,12 @@
 package dev.harkirat.hindsight.android
 
+import android.content.Intent
 import android.util.Log
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,10 +15,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.harkirat.hindsight.AndroidStores
+import dev.harkirat.hindsight.android.report.AnswerReport
+import dev.harkirat.hindsight.android.report.ReportEmail
+import dev.harkirat.hindsight.android.report.ReportReason
 import dev.harkirat.hindsight.android.ui.HindsightApp
 import dev.harkirat.hindsight.android.ui.Tags
 import dev.harkirat.hindsight.model.AvailabilityStatus
@@ -25,6 +32,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -104,6 +113,33 @@ class HindsightUiTest {
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasText("Sources")).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag(Tags.ASK_SOURCE)[0].performClick()
         waitFor(Tags.EDITOR_BODY)
+    }
+
+    @Test
+    fun anAnswerCanBeReportedFromTheAskScreen() {
+        launch()
+        compose.onNodeWithTag(Tags.TAB_ASK).performClick()
+        compose.onNodeWithTag(Tags.ASK_FIELD).performTextInput("When is my half marathon?")
+        compose.onNodeWithTag(Tags.ASK_SUBMIT).performClick()
+        waitFor(Tags.ASK_REPORT)
+        compose.onNodeWithTag(Tags.ASK_REPORT).performScrollTo().performClick()
+
+        // The question and answer can quote private notes, so they must start left out.
+        compose.onNodeWithTag(Tags.REPORT_INCLUDE).assertIsOff()
+        compose.onNodeWithTag(Tags.REPORT_SEND).assertIsNotEnabled()
+        compose.onNodeWithTag(Tags.reportReason(ReportReason.OFFENSIVE)).performClick()
+        compose.onNodeWithTag(Tags.REPORT_SEND).assertIsEnabled()
+    }
+
+    @Test
+    fun reportEmailIsAddressedAndFilledIn() {
+        val report = AnswerReport(ReportReason.OTHER, "Odd tone.", null, "1.0.0 (4)", "16")
+        val intent = ReportEmail.intent("reports@example.com", report)
+        assertEquals(Intent.ACTION_SENDTO, intent.action)
+        assertEquals("mailto", intent.data?.scheme)
+        assertArrayEquals(arrayOf("reports@example.com"), intent.getStringArrayExtra(Intent.EXTRA_EMAIL))
+        assertEquals(report.subject, intent.getStringExtra(Intent.EXTRA_SUBJECT))
+        assertEquals(report.body, intent.getStringExtra(Intent.EXTRA_TEXT))
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Hindsight privacy policy
 
-_Last updated: 12 December 2026_
+_Last updated: 26 December 2026_
 
 Hindsight keeps your notes on your device.
 
@@ -13,7 +13,7 @@ Hindsight keeps your notes on your device.
 ## What Hindsight does not do
 
 - It has no accounts, sign-in, analytics, advertising, or crash reporting.
-- It does not send your notes, questions, or answers to any server. The Android app does not request the internet permission.
+- It does not send your notes, questions, or answers to any server. The Android app does not request the internet permission. The only way they leave the app is if you choose to include them in a report (see below).
 - It does not share data with third parties.
 
 ## How answers are generated
@@ -22,6 +22,14 @@ Answers are generated on your device by a language model that the operating syst
 
 - **iPhone and iPad:** Apple's on-device model, available with Apple Intelligence on iOS 27.
 - **Android:** Gemini Nano, provided by Android AICore on supported phones. The model is downloaded and managed by Android system services, not by Hindsight. Where it is not available, Hindsight shows search results instead of an answer.
+
+## Reporting an answer (Android)
+
+You can report an answer with **Report answer** on the Ask screen. Hindsight does not send the report itself: it opens your email app with the report filled in, addressed to the developer, and nothing is sent unless you send that email.
+
+- The report contains the reason you pick, your comment if you write one, and your app and Android versions.
+- Your question and the answer are left out unless you choose to include them. They may contain text from your notes.
+- The developer receives the email, including your email address, and uses it only to look into the report and improve the app.
 
 ## Backups and transfers
 

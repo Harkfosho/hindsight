@@ -59,7 +59,7 @@ docs/       architecture, evaluation, development, screenshots
 
 ## Privacy
 
-Notes, embeddings, and answers stay on device — no accounts, analytics, or cloud sync. Android declares no `INTERNET` permission.
+Notes, embeddings, and answers stay on device — no accounts, analytics, or cloud sync. Android declares no `INTERNET` permission; **Report answer** hands an email to your mail app, which leaves out the question and answer unless you include them.
 
 The full privacy policy is at [docs/privacy.md](docs/privacy.md).
 
