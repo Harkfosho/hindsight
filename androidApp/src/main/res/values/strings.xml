@@ -26,6 +26,19 @@
     <string name="ask_sources">Sources</string>
     <string name="ask_notes_that_might_help">Notes that might help</string>
     <string name="ask_matching_notes">Matching notes</string>
+    <string name="ask_report">Report answer</string>
+    <string name="report_email" translatable="false">hello@harkirat.dev</string>
+    <string name="report_title">Report this answer</string>
+    <string name="report_reason_offensive">Offensive or harmful</string>
+    <string name="report_reason_inaccurate">Wrong or not in my notes</string>
+    <string name="report_reason_other">Something else</string>
+    <string name="report_comment">Comment (optional)</string>
+    <string name="report_include">Include my question and this answer</string>
+    <string name="report_include_detail">They may contain text from your notes.</string>
+    <string name="report_email_note">Send opens your email app with the report filled in. You can check it before it goes.</string>
+    <string name="report_no_email_app">No email app found. You can send your report to %1$s.</string>
+    <string name="report_send">Send</string>
+    <string name="report_cancel">Cancel</string>
     <string name="editor_new">New Note</string>
     <string name="editor_edit">Edit Note</string>
     <string name="editor_back">Back</string>

@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import android.os.Build
 import dev.harkirat.hindsight.android.AppEnvironment
 import dev.harkirat.hindsight.android.R
+import dev.harkirat.hindsight.android.report.ReportReason
 
 /** Where the app is. Stored as a string so it survives rotation and process death. */
 sealed interface Route {
@@ -145,4 +146,10 @@ object Tags {
     const val ASK_SOURCE: String = "ask.source"
     const val ASK_SEARCH_ONLY: String = "ask.searchOnly"
     const val ASK_UNAVAILABLE: String = "ask.unavailable"
+    const val ASK_REPORT: String = "ask.report"
+    const val REPORT_COMMENT: String = "report.comment"
+    const val REPORT_INCLUDE: String = "report.include"
+    const val REPORT_SEND: String = "report.send"
+
+    fun reportReason(reason: ReportReason): String = "report.reason.${reason.name}"
 }

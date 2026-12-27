@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,8 @@ import dev.harkirat.hindsight.HindsightCore
 import dev.harkirat.hindsight.agent.AnswerSegment
 import dev.harkirat.hindsight.agent.Source
 import dev.harkirat.hindsight.android.R
+import dev.harkirat.hindsight.android.report.ReportedContent
+import dev.harkirat.hindsight.android.report.plainText
 import dev.harkirat.hindsight.model.ModelAvailability
 import dev.harkirat.hindsight.ui.AskPhase
 import dev.harkirat.hindsight.ui.AskState
@@ -130,6 +133,7 @@ private fun AskBody(state: AskState, onPick: (String) -> Unit, onOpenNote: (Stri
                 )
             }
             if (state.phase == AskPhase.ANSWERED) {
+                ReportAnswer(state)
                 val shown = state.citedSources.ifEmpty { if (state.abstained) state.sources.distinctBy { it.noteId } else emptyList() }
                 SourceList(
                     if (state.citedSources.isEmpty()) {
@@ -160,6 +164,21 @@ private fun AskBody(state: AskState, onPick: (String) -> Unit, onOpenNote: (Stri
             )
             SourceList(stringResource(R.string.ask_notes_that_might_help), state.sources, onOpenNote)
         }
+    }
+}
+
+/** Google Play requires a way to report AI answers from inside the app. */
+@Composable
+private fun ReportAnswer(state: AskState) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, modifier = Modifier.testTag(Tags.ASK_REPORT)) {
+        Text(stringResource(R.string.ask_report))
+    }
+    if (open) {
+        ReportAnswerDialog(
+            content = ReportedContent(state.question, plainText(state.segments)),
+            onClose = { open = false },
+        )
     }
 }
 
