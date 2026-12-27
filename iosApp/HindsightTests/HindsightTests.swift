@@ -126,7 +126,7 @@ struct ScreenModelTests {
         ask.ask("What did I decide about the apartment?")
         try await waitUntil { ask.state.phase == .answered }
         #expect(ask.state.citedSources.contains { $0.noteId == "sample-move" })
-        #expect(!ask.canSubmit || !ask.state.isBusy)
+        #expect(ask.canSubmit, "the question stays in the field and can be asked again")
     }
 
     @Test func askModelFallsBackToSearchWhenModelIsOff() async throws {
