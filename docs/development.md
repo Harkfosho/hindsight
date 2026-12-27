@@ -53,6 +53,16 @@ cd iosApp && xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight \
 ./gradlew :androidApp:connectedDebugAndroidTest
 ```
 
+### Before every push
+
+`.githooks/pre-push` runs the tests CI runs and blocks the push if any fail. Turn it on once per clone (Mac only):
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It needs a clean working tree and does not rerun files that already passed. Skip it once with `git push --no-verify`. The emulator tests above are not included.
+
 Real Apple on-device eval:
 
 ```bash

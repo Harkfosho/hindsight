@@ -95,20 +95,37 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_27.0.app
           xcodebuild -version
+      # The framework takes about 4 minutes to link. Reuse it only when everything that goes into it
+      # is identical; this workflow is in the key because it pins the Xcode and Java versions.
+      - name: Reuse Shared.xcframework if its inputs are unchanged
+        id: framework
+        uses: actions/cache/restore@v6
+        with:
+          path: apple/Frameworks/Shared.xcframework
+          key: shared-xcframework-debug-${{ hashFiles('shared/**', 'gradle/**', '*.gradle.kts', 'androidApp/build.gradle.kts', 'gradle.properties', 'gradlew', 'scripts/build-shared.sh', '.github/workflows/ci.yml') }}
       - uses: actions/setup-java@v6
+        if: steps.framework.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+        if: steps.framework.outputs.cache-hit != 'true'
       - name: Build Shared.xcframework
+        if: steps.framework.outputs.cache-hit != 'true'
         run: scripts/build-shared.sh debug
+      # Saved here, not at the end of the job, so a simulator failure later does not lose it.
+      - uses: actions/cache/save@v6
+        if: steps.framework.outputs.cache-hit != 'true'
+        with:
+          path: apple/Frameworks/Shared.xcframework
+          key: ${{ steps.framework.outputs.cache-primary-key }}
       - name: Swift package tests (adapters + Kotlin/Swift bridge, macOS)
         working-directory: apple
         run: swift test
       - name: iOS unit and UI tests
         working-directory: iosApp
         run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS-27' in k for x in v if x['name'].startswith('iPhone')))")
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if k.endswith('iOS-27-2') for x in v if x['name'] == 'iPhone 18 Pro'))")
           xcodebuild test -project Hindsight.xcodeproj -scheme Hindsight \
             -destination "id=$DEVICE" -derivedDataPath ../build/DerivedData \
             -resultBundlePath ../build/Hindsight.xcresult
