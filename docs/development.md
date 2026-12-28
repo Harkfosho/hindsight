@@ -107,6 +107,14 @@ export HINDSIGHT_UPLOAD_KEY_PASSWORD=<key password>
 
 The signed bundle is `androidApp/build/outputs/bundle/release/androidApp-release.aab`. Without the `HINDSIGHT_UPLOAD_*` variables the release bundle builds unsigned, so check that it is signed before uploading.
 
+Release builds are shrunk, optimized and obfuscated by R8. The bundle carries the mapping file, so Play Console deobfuscates crash reports by itself. To read a stack trace locally, use `androidApp/build/outputs/mapping/release/mapping.txt` from the same build.
+
+R8 can remove code that is only reached by reflection. That does not fail the build, only the running app, and CI does not run the release build. So before uploading, and always after updating ML Kit or the Android Gradle plugin, run it on a device or emulator (uninstall any Play or debug copy first; the `HINDSIGHT_UPLOAD_*` variables must be set):
+
+```bash
+./gradlew :androidApp:installRelease
+```
+
 ### iOS (App Store Connect)
 
 Each TestFlight upload needs a new build number. Pass it as the optional argument:
