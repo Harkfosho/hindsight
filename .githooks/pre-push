@@ -56,7 +56,8 @@ run() {
 kotlin_and_android() {
   local status=0
   ./gradlew :shared:jvmTest :shared:runEval :androidApp:assembleDebug \
-    :androidApp:assembleDebugAndroidTest :androidApp:testDebugUnitTest --console=plain || status=$?
+    :androidApp:assembleDebugAndroidTest :androidApp:testDebugUnitTest \
+    :androidApp:bundleRelease --console=plain || status=$?
   # The eval rewrites this tracked report with new timings. The tree was clean, so this loses nothing.
   git checkout -q -- eval/results/ci-fakes.md
   return "$status"
