@@ -115,6 +115,33 @@ R8 can remove code that is only reached by reflection. That does not fail the bu
 ./gradlew :androidApp:installRelease
 ```
 
+#### Upload from GitHub
+
+The **Upload to Google Play testing** workflow builds, signs and uploads the bundle. Start it from the Actions tab on `main` with a new version code, and choose who gets it:
+
+- `internal`: your internal testers, usually within minutes. Start here.
+- `closed`: the testers invited to the default closed testing track (`alpha`). Google may review it first.
+- `open`: anyone who joins the test on Google Play (`beta`). Google may review it first.
+
+Set up closed or open testing in Play Console (testers, countries) before choosing it here. A version code can be uploaded only once, so to move a tested build to a wider group or to production, promote it in Play Console instead of running this again. The workflow never touches production.
+
+Set it up once:
+
+1. In a [Google Cloud](https://console.cloud.google.com/) project, enable the **Google Play Android Developer API**. Create a service account with no project roles, then create a JSON key for it.
+2. In Play Console, open **Users and permissions** and invite the service account's email. Give it access to Hindsight only, with permission to release to testing tracks and not to production.
+3. In the GitHub repository, open **Settings > Environments** and create `google-play`. Under **Deployment branches and tags**, allow only `main`.
+4. Add these secrets to that environment:
+
+| Secret | Value |
+|---|---|
+| `HINDSIGHT_UPLOAD_KEYSTORE_BASE64` | The keystore file as text: `base64 < ~/keys/hindsight-upload.jks` |
+| `HINDSIGHT_UPLOAD_STORE_PASSWORD` | Keystore password |
+| `HINDSIGHT_UPLOAD_KEY_ALIAS` | `hindsight-upload` |
+| `HINDSIGHT_UPLOAD_KEY_PASSWORD` | Key password |
+| `PLAY_SERVICE_ACCOUNT_JSON` | The whole JSON key file |
+
+Delete the downloaded JSON key once it is saved, and keep your own backup of the keystore: GitHub never shows a secret again.
+
 ### iOS (App Store Connect)
 
 Each TestFlight upload needs a new build number. Pass it as the optional argument:
