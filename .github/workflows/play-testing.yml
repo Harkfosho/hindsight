@@ -1,0 +1,80 @@
+name: Upload to Google Play testing
+
+# Started by hand from the Actions tab. Setup and secrets: docs/development.md, "Upload from GitHub".
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Version code (higher than every earlier Play upload)
+        required: true
+        type: string
+      testing:
+        description: "internal: your team. closed: invited testers. open: anyone on Google Play"
+        type: choice
+        options: [internal, closed, open]
+        default: internal
+      status:
+        description: "completed: testers get it now. draft: you roll it out in Play Console"
+        type: choice
+        options: [completed, draft]
+        default: completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-testing
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Build, sign and upload
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The secrets live in this environment, which should allow only the main branch.
+    environment: google-play
+    env:
+      VERSION_CODE: ${{ inputs.version_code }}
+      BUNDLE: androidApp/build/outputs/bundle/release/androidApp-release.aab
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the version code
+        run: |
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "::error::The version code must be a whole number."; exit 1; }
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      # No shared cache: a release is built only from this checkout and its dependencies.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - name: Build the signed bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.HINDSIGHT_UPLOAD_KEYSTORE_BASE64 }}
+          HINDSIGHT_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
+          HINDSIGHT_UPLOAD_STORE_PASSWORD: ${{ secrets.HINDSIGHT_UPLOAD_STORE_PASSWORD }}
+          HINDSIGHT_UPLOAD_KEY_ALIAS: ${{ secrets.HINDSIGHT_UPLOAD_KEY_ALIAS }}
+          HINDSIGHT_UPLOAD_KEY_PASSWORD: ${{ secrets.HINDSIGHT_UPLOAD_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 HINDSIGHT_UPLOAD_STORE_PASSWORD HINDSIGHT_UPLOAD_KEY_ALIAS HINDSIGHT_UPLOAD_KEY_PASSWORD; do
+            [[ -n "${!name}" ]] || { echo "::error::The secret for $name is missing from the google-play environment."; exit 1; }
+          done
+          trap 'rm -f "$HINDSIGHT_UPLOAD_STORE_FILE"' EXIT
+          base64 --decode <<<"$KEYSTORE_BASE64" >"$HINDSIGHT_UPLOAD_STORE_FILE"
+          ./gradlew :androidApp:testDebugUnitTest :androidApp:bundleRelease "-Phindsight.versionCode=$VERSION_CODE" --console=plain
+          # jarsigner exits 0 for an unsigned file, so look for its confirmation.
+          jarsigner -verify "$BUNDLE" | grep -q '^jar verified' || { echo "::error::The bundle is not signed."; exit 1; }
+      - name: Upload to Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TESTING: ${{ inputs.testing }}
+          STATUS: ${{ inputs.status }}
+        run: |
+          [[ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is missing from the google-play environment."; exit 1; }
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.63.7 requests==2.34.2
+          "$RUNNER_TEMP/venv/bin/python" scripts/upload-play.py "$BUNDLE" "$VERSION_CODE" "$TESTING" "$STATUS"
