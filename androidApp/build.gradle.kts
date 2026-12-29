@@ -37,7 +37,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks, optimizes and obfuscates the code. The app's own code needs no keep rules;
+            // proguard-rules.pro fills a gap in the ones ML Kit ships.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (System.getenv("HINDSIGHT_UPLOAD_STORE_FILE") != null) {
                 signingConfig = signingConfigs.getByName("release")
             }

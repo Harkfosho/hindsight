@@ -73,8 +73,9 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - name: Build the debug APK, UI test APK and run unit tests
-        run: ./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :androidApp:testDebugUnitTest --console=plain
+      # The release bundle is unsigned here; building it checks that R8 accepts the code.
+      - name: Build the debug APK, UI test APK and release bundle, and run unit tests
+        run: ./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest :androidApp:testDebugUnitTest :androidApp:bundleRelease --console=plain
       - uses: actions/upload-artifact@v7
         if: always()
         with:
