@@ -4,3 +4,7 @@
 -keepclassmembers class * implements com.google.firebase.components.ComponentRegistrar {
     <init>();
 }
+
+# Release builds leave out libandroidx.graphics.path.so (see build.gradle.kts). Before Android 14 the app
+# would crash without it once something creates this class. If this check fails, remove it and the exclusion.
+-checkdiscard class androidx.graphics.path.PathIteratorPreApi34Impl { <init>(...); }
