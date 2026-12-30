@@ -2,23 +2,32 @@ package dev.harkirat.hindsight.android
 
 import android.content.Intent
 import android.util.Log
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import dev.harkirat.hindsight.AndroidStores
 import dev.harkirat.hindsight.android.report.AnswerReport
 import dev.harkirat.hindsight.android.report.ReportEmail
@@ -101,6 +110,30 @@ class HindsightUiTest {
         compose.onNodeWithText("Bike service").performClick()
         compose.onNodeWithTag(Tags.EDITOR_DELETE).performClick()
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithText("No notes match", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    // Before Android 11 the simulated keyboard inset is dropped.
+    @SdkSuppress(minSdkVersion = 30)
+    @Test
+    fun editorSitsDirectlyAboveTheKeyboard() {
+        val environment = AppEnvironment.inMemory(ExtractiveModel())
+        runBlocking { environment.start() }
+        val keyboard = 300.dp
+        val insets = with(compose.density) {
+            WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48.dp.roundToPx()))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard.roundToPx()))
+                .build()
+        }
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) { HindsightApp(environment) }
+        }
+        compose.onNodeWithTag(Tags.NOTES_NEW).performClick()
+
+        // The keyboard covers the navigation bar, so only the editor's own 16 dp padding is left between them.
+        val screen = compose.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot()
+        val body = compose.onNodeWithTag(Tags.EDITOR_BODY).getUnclippedBoundsInRoot()
+        assertEquals(16f, (screen.bottom - keyboard - body.bottom).value, 1f)
     }
 
     @Test

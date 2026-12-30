@@ -3,6 +3,7 @@ package dev.harkirat.hindsight.android.ui
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -95,7 +96,8 @@ fun NoteEditorScreen(core: HindsightCore, noteId: String?, onClose: () -> Unit) 
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().imePadding().padding(16.dp)) {
+        // The keyboard's inset includes the navigation bar, which the scaffold's padding already covers.
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().imePadding().padding(16.dp)) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedTextField(
                 value = title,
