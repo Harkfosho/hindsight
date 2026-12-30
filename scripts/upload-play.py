@@ -2,6 +2,7 @@
 """Uploads a signed app bundle to one of Google Play's testing tracks.
 
 Usage: PLAY_SERVICE_ACCOUNT_JSON=<key file contents> upload-play.py <bundle.aab> <version code> <internal|closed|open> <completed|draft>
+Set RELEASE_NOTES to show testers what changed (US English, at most 500 characters).
 
 Nothing changes on Play until the last step (commit), so a failure part way leaves Play as it was.
 Production is never touched: promote a tested release by hand in Play Console.
@@ -30,7 +31,7 @@ def call(session, method, path, **kwargs):
     return response.json() if response.content else {}
 
 
-def upload(session, bundle_path, version_code, testing, status):
+def upload(session, bundle_path, version_code, testing, status, notes=""):
     track = TRACKS[testing]
     edit = call(session, "POST", APP, json={})["id"]
     try:
@@ -42,6 +43,8 @@ def upload(session, bundle_path, version_code, testing, status):
         if uploaded != version_code:
             raise SystemExit(f"The bundle has version code {uploaded}, expected {version_code}.")
         release = {"status": status, "versionCodes": [str(uploaded)]}
+        if notes:
+            release["releaseNotes"] = [{"language": "en-US", "text": notes}]
         call(session, "PUT", f"{APP}/{edit}/tracks/{quote(track)}", json={"track": track, "releases": [release]})
         call(session, "POST", f"{APP}/{edit}:commit")
     except BaseException:
@@ -58,7 +61,8 @@ def main():
         json.loads(os.environ["PLAY_SERVICE_ACCOUNT_JSON"]),
         scopes=["https://www.googleapis.com/auth/androidpublisher"],
     )
-    upload(AuthorizedSession(credentials), bundle_path, int(version_code), testing, status)
+    notes = os.environ.get("RELEASE_NOTES", "").strip()
+    upload(AuthorizedSession(credentials), bundle_path, int(version_code), testing, status, notes)
 
 
 if __name__ == "__main__":

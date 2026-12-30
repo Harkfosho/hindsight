@@ -58,6 +58,15 @@ android {
     }
 }
 
+// Compose ships this native library for reading paths back, which the app never does. Google strips its
+// debug symbols, so Play warns about every upload that contains it. proguard-rules.pro fails the build
+// if the app starts using it.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("**/libandroidx.graphics.path.so")
+    }
+}
+
 kotlin {
     jvmToolchain(21)
     compilerOptions {

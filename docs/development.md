@@ -123,6 +123,13 @@ The **Upload to Google Play testing** workflow builds, signs and uploads the bun
 - `closed`: the testers invited to the `Closed test` track, not the default `Alpha` one. If you rename the track in Play Console, update `TRACKS` in `scripts/upload-play.py`. Google may review it first.
 - `open`: anyone who joins the test on Google Play (`beta`). Google may review it first.
 
+Release notes are optional. The form on GitHub takes a single line, so use the terminal for more:
+
+```bash
+gh workflow run play-testing.yml --ref main -f version_code=<n> -f testing=internal -f release_notes="• First change
+• Second change"
+```
+
 Set up closed or open testing in Play Console (testers, countries) before choosing it here. A version code can be uploaded only once, so to move a tested build to a wider group or to production, promote it in Play Console instead of running this again. The workflow never touches production.
 
 Set it up once:
