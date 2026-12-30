@@ -85,4 +85,4 @@ Apple column: Foundation Models, 2026-12-07. Gemini Nano is covered by mapping u
 
 MIT
 
-Build, test, and TestFlight notes: [`docs/development.md`](docs/development.md).
+Build, test, and release notes (TestFlight and Google Play): [`docs/development.md`](docs/development.md).
