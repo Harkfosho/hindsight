@@ -120,7 +120,7 @@ R8 can remove code that is only reached by reflection. That does not fail the bu
 The **Upload to Google Play testing** workflow builds, signs and uploads the bundle. Start it from the Actions tab on `main` with a new version code, and choose who gets it:
 
 - `internal`: your internal testers, usually within minutes. Start here.
-- `closed`: the testers invited to the default closed testing track (`alpha`). Google may review it first.
+- `closed`: the testers invited to the `Closed test` track, not the default `Alpha` one. If you rename the track in Play Console, update `TRACKS` in `scripts/upload-play.py`. Google may review it first.
 - `open`: anyone who joins the test on Google Play (`beta`). Google may review it first.
 
 Set up closed or open testing in Play Console (testers, countries) before choosing it here. A version code can be uploaded only once, so to move a tested build to a wider group or to production, promote it in Play Console instead of running this again. The workflow never touches production.

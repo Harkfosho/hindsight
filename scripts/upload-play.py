@@ -9,13 +9,14 @@ Production is never touched: promote a tested release by hand in Play Console.
 import json
 import os
 import sys
+from urllib.parse import quote
 
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 
 PACKAGE = "dev.harkirat.hindsight"
-# The API still uses the old names for closed (alpha) and open (beta) testing.
-TRACKS = {"internal": "internal", "closed": "alpha", "open": "beta"}
+# Closed testing uses our own track, so this must match its name in Play Console. The API still calls open testing beta.
+TRACKS = {"internal": "internal", "closed": "Closed test", "open": "beta"}
 STATUSES = ("completed", "draft")
 ROOT = os.environ.get("PLAY_API_ROOT", "https://androidpublisher.googleapis.com")  # Overridden by tests.
 APP = f"androidpublisher/v3/applications/{PACKAGE}/edits"
@@ -41,7 +42,7 @@ def upload(session, bundle_path, version_code, testing, status):
         if uploaded != version_code:
             raise SystemExit(f"The bundle has version code {uploaded}, expected {version_code}.")
         release = {"status": status, "versionCodes": [str(uploaded)]}
-        call(session, "PUT", f"{APP}/{edit}/tracks/{track}", json={"track": track, "releases": [release]})
+        call(session, "PUT", f"{APP}/{edit}/tracks/{quote(track)}", json={"track": track, "releases": [release]})
         call(session, "POST", f"{APP}/{edit}:commit")
     except BaseException:
         session.request("DELETE", f"{ROOT}/{APP}/{edit}", timeout=TIMEOUT_SECONDS)
